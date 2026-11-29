@@ -831,7 +831,7 @@ h2 {
   border-radius:13px;
   overflow:hidden;
   position:relative;
-  background:linear-gradient(transparent 38%, #091421e8), url('/assets/minigame/scenes/main-hangar.png') center / cover;
+  background:linear-gradient(transparent 38%, #091421e8), url('/assets/minigame/scenes/main-hangar.png?v=2') center / cover;
   image-rendering:pixelated;
 }
 .thumbnail-caption {

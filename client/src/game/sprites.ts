@@ -11,7 +11,10 @@ type Sheet = {
 };
 type Sprite = { image: HTMLImageElement; sheet?: Sheet };
 
-export const asset = (key: string) => `/assets/minigame/${key}.png`;
+export function asset(key: string): string {
+  const url = `/assets/minigame/${key}.png`;
+  return key === 'scenes/main-hangar' ? `${url}?v=2` : url;
+}
 const loaded = new Map<string, Sprite>();
 const requests = new Map<string, Promise<void>>();
 
