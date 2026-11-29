@@ -124,11 +124,13 @@ async function selectPets(db, userId, userPetId = null) {
     `SELECT p.user_pet_id, p.nickname, p.level, p.exp, p.evolution_stage, p.hunger, p.affection, p.is_representative,
             s.species_id, s.name AS species_name, s.grade, s.model_url, s.code AS species_code, s.image_url,
             g.max_level, g.base_exp_per_level,
-            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec
+            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec,
+            k.skin_id, k.code AS skin_code, k.name AS skin_name, k.model_url AS skin_model_url, k.image_url AS skin_image_url, k.model_height AS skin_model_height
        FROM user_pet p
        JOIN pet_species s ON s.species_id = p.species_id
        JOIN pet_grade_rule g ON g.grade = s.grade
        JOIN ability a ON a.ability_id = s.innate_ability_id
+       LEFT JOIN pet_skin k ON k.skin_id = p.skin_id
       WHERE p.user_id = $1 AND ($2::bigint IS NULL OR p.user_pet_id = $2)
       ORDER BY p.is_representative DESC, p.user_pet_id`, [userId, userPetId]);
   const min = await getSetting(db, 'SORTIE_MIN_HUNGER', 30);
@@ -162,6 +164,9 @@ export function toPetDto(r, sortieMinHunger) {
     hunger: r.hunger, affection: r.affection,
     isRepresentative: r.is_representative,
     canSortie: r.hunger >= sortieMinHunger,
+    // 끼고 있는 스킨 (없으면 null = 기본 모습)
+    skin: r.skin_id ? { skinId: r.skin_id, code: r.skin_code, name: r.skin_name, modelUrl: r.skin_model_url,
+                        imageUrl: r.skin_image_url, modelHeight: r.skin_model_height === null ? null : Number(r.skin_model_height) } : null,
   };
 }
 

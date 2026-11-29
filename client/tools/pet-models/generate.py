@@ -156,7 +156,8 @@ class Pet:
         for x in (-.31,.31):
             for z in zs:
                 name='foot_'+('L' if x<0 else 'R')+('_back' if z<0 else '_front')
-                self.box(name,(x,.15,z),(.28,.30,.28),color,r=.12)
+                # 다리 윗부분을 몸통 속으로 깊게 넣어서(보이는 길이는 그대로), 걸을 때 다리를 흔들어도 몸통과 틈이 안 생김
+                self.box(name,(x,.22,z),(.28,.44,.28),color,r=.12)
     # 눈: 큰 흰자 + 큰 검은 눈동자 (그림처럼 살짝 아래·안쪽을 봄)
     def eyes(self,y=.90,x=.22,z=None,size=1.0,white='F6F3FC',pupil='2E2933'):
         z=self.FRONT if z is None else z
@@ -202,10 +203,13 @@ class Pet:
             color=part['color']
             if color not in matmap:
                 matmap[color]=len(mats);mats.append(dict(name='color_'+color,pbrMetallicRoughness=dict(baseColorFactor=rgb(color),metallicFactor=0,roughnessFactor=.82)))
-            p,n,ind=part['geo'];key=(str(p),str(n),str(ind),color)
+            p,n,ind=part['geo'];paint=part.get('paint');key=(str(p),str(n),str(ind),color,id(paint))
             if key not in cache:
                 pa=acc(p,3,'VEC3',5126);na=acc(n,3,'VEC3',5126);ia=acc(ind,1,'SCALAR',5125)
-                cache[key]=len(meshes);meshes.append(dict(name=part['name'],primitives=[dict(attributes=dict(POSITION=pa,NORMAL=na),indices=ia,material=matmap[color])]))
+                attrs=dict(POSITION=pa,NORMAL=na)
+                # 무늬를 정점 색으로 몸통 표면에 직접 칠함 (붙인 조각이 아니라 뜨지 않음). 재질은 흰색, 실제 색은 COLOR_0
+                if paint:attrs['COLOR_0']=acc([rgb(paint(add(q,part['pos'])))[:3] for q in p],3,'VEC3',5126)
+                cache[key]=len(meshes);meshes.append(dict(name=part['name'],primitives=[dict(attributes=attrs,indices=ia,material=matmap[color])]))
             node=dict(name=part['name'],mesh=cache[key],translation=list(part['pos']),scale=list(part['scale']))
             if part['rot']:node['rotation']=part['rot']
             nodes.append(node)
@@ -216,6 +220,46 @@ class Pet:
         glb=struct.pack('<III',0x46546C67,2,28+len(raw)+len(buf))+struct.pack('<II',len(raw),0x4E4F534A)+raw+struct.pack('<II',len(buf),0x004E4942)+buf
         (OUT/f'pet-{self.id}.glb').write_bytes(glb)
         return dict(id=self.id,name=self.name,file=f'pet-{self.id}.glb',bytes=len(glb),parts=root,triangles=sum(len(a['geo'][2])//3 for a in self.parts))
+
+
+def boar_spine(steps=28,y0=.80,top=1.36,z=-.20,X=.56,R=.28):
+    """몸통 단면을 따라 가로로 도는 길 (왼쪽 옆면 → 윗면 → 오른쪽 옆면). R 이 클수록 둥근 아치. (점, 바깥 방향)"""
+    YC=top-R
+    side=YC-y0; arc=math.pi/2*R; tw=2*(X-R)
+    total=2*side+2*arc+tw; out=[]
+    for k in range(steps+1):
+        u=k/steps*total
+        if u<=side: q,n=(-X,y0+u),(-1,0)
+        elif u<=side+arc:
+            t=(u-side)/R; q,n=(-(X-R)-R*math.cos(t),YC+R*math.sin(t)),(-math.cos(t),math.sin(t))
+        elif u<=side+arc+tw: q,n=(-(X-R)+(u-side-arc),YC+R),(0,1)
+        elif u<=side+2*arc+tw:
+            t=(u-side-arc-tw)/R; q,n=((X-R)+R*math.sin(t),YC+R*math.cos(t)),(math.sin(t),math.cos(t))
+        else: q,n=(X,YC-(u-side-2*arc-tw)),(1,0)
+        out.append(((q[0],q[1],z),(n[0],n[1],0)))
+    return out
+def boar_ridge(p,colors=('A9573A',),name='bristle_ridge'):
+    """도감 그림처럼: 몸통 뒤쪽 절반이 한 층 높게 솟고(둥근 계단), 그 뒤 가장자리를 따라 물결 갈기가 가로로 두르고,
+    갈기가 엉덩이(뒷면)까지 물결 줄로 이어져 내려옴"""
+    p.box('back_step',(0,1.07,-.22),(1.08,.70,.56),r=.28)          # 뒤쪽 윗단: 몸통보다 .06 만 살짝 높게 (모서리를 최대로 둥글게)
+    def lobe(q,n,a,b,depth,c):
+        p.ell(name,q,(a*abs(n[0])+b*abs(n[1]),b*abs(n[0])+a*abs(n[1])+(b-a)*abs(n[2]) if n[2] else b*abs(n[0])+a*abs(n[1]),depth),c)
+    # 1) 윗단 뒤 가장자리를 두르는 갈기 (둥근 아치: 모서리 반지름 .40)
+    sp=[(q,n) for q,n in boar_spine(40,.78,1.42,-.40,.55,.40) if n[1]>.45]   # 옆면은 빼고 위쪽(정수리~어깨 둥근 곳)만
+    for q,n in sp: p.ell(name,tuple(q[j]+n[j]*.01 for j in range(3)),(.06+.04*abs(n[1]),.06+.04*abs(n[0]),.11),colors[0])
+    for i,(q,n) in enumerate(sp[1:-1:3]):
+        k=.85 if i in (0,len(sp[1:-1:3])-1) else 1
+        lobe(tuple(q[j]+n[j]*.06 for j in range(3)),n,.075*k,.11*k,.10*k,colors[0])
+    # 2) 엉덩이(뒷면): 갈기 털이 동그랗게 원을 그리며 이어짐 (바깥 원 + 가운데 작은 털뭉치)
+    cx,cy,rr=0,.96,.24
+    for k in range(36):
+        t=k/36*math.tau;p.ell(name,(cx+rr*math.cos(t),cy+rr*math.sin(t),-.515),(.06,.06,.035),colors[0])   # 원 뿌리
+    for k in range(12):
+        t=k/12*math.tau;n=(math.cos(t),math.sin(t))
+        p.ell(name,(cx+(rr+.04)*n[0],cy+(rr+.04)*n[1],-.53),(.06*abs(n[0])+.085*abs(n[1]),.085*abs(n[0])+.06*abs(n[1]),.045),colors[0])
+    for k in range(6):
+        t=k/6*math.tau+.3;p.ell(name,(cx+.09*math.cos(t),cy+.09*math.sin(t),-.525),(.065,.065,.04),colors[0])   # 가운데 털뭉치
+    p.ell(name,(cx,cy,-.535),(.07,.07,.04),colors[0])
 
 def make(id,name,c):return Pet(id,name,c)
 F=Pet.FRONT
@@ -306,13 +350,13 @@ def pet_models():
         for dx in (-.09,.09):p.ell('claw_finger',(s*.46+dx,1.26,.30),(.08,.14,.09),'E2453A',quat((0,0,1),dx*2.6))
     pets.append(p)
     # 멧돼지: 갈색 몸, 등 갈기, 둥근 귀, 큰 코, 휜 엄니, 벌린 입
-    p=make('boar','멧돼지','C9714B');p.body();p.feet();p.eyes(.92);p.round_ears(x=.36,size=.14)
+    p=make('boar','멧돼지','C9714B');p.body();p.feet();p.eyes(.92);p.round_ears(x=.36,y=1.33,z=.32,size=.14)   # 귀: 강아지처럼 이마 앞쪽으로
     p.ell('snout',(0,.68,F+.04),(.22,.14,.08),'D27E58')
     for s in (-1,1):
         p.ell('nostril',(s*.065,.70,F+.11),(.025,.04,.012),'5A3328')
         p.path('tusk',[(s*.20,.60,F+.02),(s*.30,.66,F+.06),(s*.31,.78,F+.06)],[.06,.045,.006],'F2DDB4')
     p.mouth(.50,w=.08,h=.06)
-    for z in (-.36,-.12,.12):p.ell('bristle_ridge',(0,1.40,z),(.22,.17,.17),'B5603C')
+    boar_ridge(p)
     pets.append(p)
     # 코알라: 회보라 몸, 위 모서리 큰 둥근 귀(밝은 안쪽), 큰 코, 밝은 주둥이, 벌린 입
     p=make('koala','코알라','7F7BA0');p.body();p.feet('A9A2CC');p.eyes(.90,.26)
@@ -357,9 +401,18 @@ def pet_models():
     p.muzzle('F2A56E',.60,.25,.17);p.nose((0,.70,F+.08),(.06,.045,.04),'6B3A2E');p.smile(.58,F+.08,.06)
     for s in (-1,1):
         p.path('ossicone',[(s*.22,1.34,0),(s*.24,1.60,0)],[.07,.065]);p.ell('ossicone_tip',(s*.24,1.66,0),(.12,.11,.12),'D9773E')
-    for x,y,sz in [(-.34,1.14,.08),(.32,1.12,.07),(.02,1.22,.06)]:p.ell('face_spot',(x,y,F+.002),(sz,sz,.012),'D9773E')
-    for y,z,sz in [(.62,-.20,.15),(1.06,.16,.10),(1.12,-.28,.11)]:p.ell('side_spot',(.562,y,z),(.012,sz,sz),'D9773E')
-    for x,z,sz in [(.0,.0,.13),(-.28,-.26,.09)]:p.ell('top_spot',(x,1.362,z),(sz,.012,sz),'D9773E')
+    # 점박이: 몸통 표면에 정점 색으로 칠함 (앞·양옆·뒤·위 골고루, 모서리에서도 몸에 딱 붙음)
+    spots=[((-.34,1.14,.50),.08),((.32,1.12,.50),.07),((.02,1.30,.48),.06),                       # 얼굴 위쪽
+           ((.56,.62,-.20),.15),((.56,1.06,.16),.10),((.53,1.18,-.30),.11),((.56,.40,.24),.07),    # 오른쪽
+           ((-.56,.70,.08),.14),((-.56,1.08,-.24),.11),((-.56,.42,-.30),.09),((-.54,1.20,.26),.07), # 왼쪽
+           ((-.20,.72,-.50),.14),((.24,1.04,-.50),.11),((.30,.46,-.50),.08),((-.30,1.16,-.48),.08), # 뒤
+           ((0,1.36,0),.13),((-.28,1.34,-.26),.09),((.26,1.35,.20),.08)]                           # 위
+    def giraffe_paint(q):
+        # 점 가장자리는 살짝 섞어서 계단 없이 부드럽게
+        t=max(min(1,max(0,(r-math.dist(q,c))/.03+.5)) for c,r in spots)
+        a,b=(0xF6,0xB4,0x2E),(0xD9,0x77,0x3E)
+        return ''.join(f'{round(x+(y-x)*t):02X}' for x,y in zip(a,b))
+    p.parts[0]['geo']=boxmesh((1.12,1.12,1.0),.28,30);p.parts[0]['color']='FFFFFF';p.parts[0]['paint']=giraffe_paint
     pets.append(p)
     # 북극곰: 연보라 흰 몸, 둥근 귀, 흰 주둥이, 검은 코, 웃는 입
     p=make('polarbear','북극곰','D9D0F4');p.body();p.feet();p.eyes(.92,.22);p.round_ears(inner='C4B9EC',x=.38,size=.15)

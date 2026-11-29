@@ -1,7 +1,8 @@
 import { getShopItems, getInventory, getMe, buyItem, getGachaPools, drawGacha, getGachaHistory, addDemoDraws } from '../api/shop';
 import { peekDemoPick, setDemoPick, takeDemoPick } from '../pets/demoPick';
 import { evolvePet, feedPet, getMyPets, getPetDetail, patPet, usePetPotion } from '../api/pets';
-import type { Item, GachaPool, GachaResult, GachaHistoryEntry, Grade, Pet, PetDetail } from '../../../shared/types';
+import { getSkins, buySkin, setPetSkin } from '../api/skins';
+import type { Item, GachaPool, GachaResult, GachaHistoryEntry, Grade, Pet, PetDetail, PetSkin } from '../../../shared/types';
 
 // 🟩 상점의 모든 탭은 서버 데이터 사용: 상품·보유 개수·셀·내 펫(성장·상호작용)
 const itemArtFiles: Partial<Record<Item['itemType'], string>> = {
@@ -72,6 +73,34 @@ const escapeHtml =(text: string) => text.replace(/[&<>"']/g, ch => `&#${ch.charC
 const petImage = (src: string | null | undefined, name: string) => src
   ? `<img src="${src}" alt=""/>`
   : `<span class="dex-noimg" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span>`;
+
+// 🟩 [펫 스킨] 탭 (창규, 11/30): 종마다 스킨 1개. 가진 펫의 스킨만 살 수 있고, 사면 바로 입혀짐
+function renderSkin(skin: PetSkin, balance: number | null, pending: number | null) {
+  const name = escapeHtml(skin.name);
+  const grade = gradeInfo[skin.species.grade];
+  const locked = skin.userPetId === null;
+  const short = !skin.owned && balance !== null && balance < skin.priceCell;
+  const off = pending !== null;
+  const state = locked ? '아직 못 만난 펫' : skin.equipped ? '입고 있어요' : skin.owned ? '가지고 있어요' : '';
+  const button = locked
+    ? `<button class="shop-buy" disabled><span>펫을 먼저 만나야 해요</span></button>`
+    : !skin.owned
+      ? `<button class="shop-buy${short ? ' is-short' : ''}" data-skin-buy="${skin.skinId}" ${off ? 'aria-disabled="true"' : ''}
+           aria-label="${name}, ${skin.priceCell}셀 · ${pending === skin.skinId ? '구매 중' : '구매'}${short ? ' (보유 셀 부족)' : ''}">
+           <span class="shop-buy-price">${shopCell}${skin.priceCell.toLocaleString()}</span><span>${pending === skin.skinId ? '구매 중…' : '구매'}</span></button>`
+      : skin.equipped
+        ? `<button class="skin-toggle is-on" data-skin-off="${skin.userPetId}" data-skin-id="${skin.skinId}" ${off ? 'disabled' : ''}>벗기기</button>`
+        : `<button class="skin-toggle" data-skin-on="${skin.skinId}" data-skin-pet="${skin.userPetId}" ${off ? 'disabled' : ''}>입히기</button>`;
+  return `<article class="shop-item skin-item${locked ? ' is-locked' : ''}${skin.equipped ? ' is-equipped' : ''}" aria-labelledby="skin-${skin.skinId}">
+    <div class="shop-item-art skin-art">${skin.imageUrl ? `<img src="${skin.imageUrl}" alt="" loading="lazy"/>` : ''}${skin.equipped ? '<b class="skin-badge">착용 중</b>' : ''}</div>
+    <div class="shop-item-info">
+      <h3 id="skin-${skin.skinId}">${name}</h3>
+      <p class="skin-species"><span class="grade-tag ${grade.className}">${grade.label}</span> ${escapeHtml(skin.species.name)} 스킨</p>
+      ${state ? `<p class="shop-item-owned">${state}</p>` : ''}
+    </div>
+    ${button}
+  </article>`;
+}
 
 // 🟩 4-4 뽑기 연출: idle → charging(서버 응답 대기, 실루엣 흔들림) → reveal(등급 색 빛기둥 + 진짜 펫 실루엣) → done(번쩍, 컬러 등장)
 type DrawPhase = 'idle' | 'charging' | 'reveal' | 'done';
@@ -251,6 +280,8 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
   let buying: number | null = null;
   let buyCount: Record<number, number> = {};   // 돌봄 용품별로 고른 구매 개수 (기본 1개)
   let useCount: Record<string, number> = {};   // 성장·상호작용에서 한 번에 쓸 개수 ('feed-아이템id' · 'potion-아이템id')
+  let skins: PetSkin[] | null = null;          // 스킨 목록 (못 불러오면 null)
+  let skinPending: number | null = null;       // 처리 중인 스킨 id
   // 서버에서 불러온 값
   let serverItems: Item[] = [];
   let owned: Record<number, number> = {};
@@ -278,8 +309,25 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       panel.innerHTML = loadError ? `<p>${loadError}</p><button id="shop-reload" data-reload>다시 불러오기</button>`
         : loading ? `<p>도감을 불러오고 있어요.</p>` : renderGacha(gachaKind, pools.find(p => p.poolType === gachaKind), balance, lastDraw, phase, newKey, equipQty, history);
     } else if (activeTab === 1) {
-      const rep = myPets.find(p => p.isRepresentative) ?? myPets[0];
-      panel.innerHTML = `<div class="shop-coming">${rep ? `<div class="care-portrait">${petPic(rep)}</div>` : ''}<p class="care-eyebrow">준비 중</p><h3>펫 스킨</h3><p>펫에게 어울리는 옷과 색을 준비하고 있어요.</p></div>`;
+      // 펫 도감과 같은 순서로, 등급별(노말 → 레어 → 레전드)로 나눠서 보여줌
+      const dexOrder = (pools.find(p => p.poolType === 'PET')?.entries ?? []).flatMap(e => e.species ? [e.species.speciesId] : []);
+      const rank = (skin: PetSkin) => { const i = dexOrder.indexOf(skin.species.speciesId); return i < 0 ? 1000 + skin.species.speciesId : i; };
+      const list = (skins ?? []).slice().sort((a, b) => rank(a) - rank(b));
+      const skinGroup = (grade: Grade) => {
+        const rows = list.filter(skin => skin.species.grade === grade);
+        if (!rows.length) return '';
+        return `<section class="dex-group skin-group ${gradeInfo[grade].className}" aria-label="${gradeInfo[grade].label} 스킨">
+            <h4><span>${gradeInfo[grade].label}</span><small>${rows[0].priceCell.toLocaleString()}셀</small><em>${rows.filter(skin => skin.owned).length}/${rows.length}</em></h4>
+            <div class="shop-items skin-items">${rows.map(skin => renderSkin(skin, balance, skinPending)).join('')}</div>
+          </section>`;
+      };
+      const intro = `<div class="shop-intro skin-intro"><div><h3>펫 스킨</h3>
+        <p>가진 펫의 스킨을 살 수 있어요. 사면 바로 입혀지고, 마이룸·정원·펫 창 모습이 함께 바뀌어요. 노말 300셀 · 레어 500셀 · 레전드 800셀</p></div></div>`;
+      const content = loading ? '<p role="status">스킨을 불러오고 있어요.</p>'
+        : skins === null ? '<p>스킨 목록을 불러오지 못했어요.</p><button data-reload>다시 불러오기</button>'
+        : !list.length ? '<p>지금 판매 중인 스킨이 없어요.</p>' : '';
+      panel.innerHTML = intro + (content ? `<div class="shop-empty">${content}</div>`
+        : `<div class="skin-groups">${skinGroup('NORMAL')}${skinGroup('RARE')}${skinGroup('LEGEND')}</div>`);
     } else if (activeTab === 2) {
       const intro = `<div class="shop-intro">
         <div><h3>돌봄 용품</h3><p>먹이와 장난감은 상호작용에서, 포션은 펫 성장에서 사용해요.</p></div>
@@ -296,8 +344,8 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     }
   };
   // ── 성장·상호작용 탭: 내 보유 펫 (서버) ─────────────────────
-  const petPic = (pet: Pet) => pet.species.imageUrl
-    ? `<img src="${pet.species.imageUrl}" alt=""/>` : `<span class="dex-noimg" aria-hidden="true">${escapeHtml(pet.species.name.slice(0, 1))}</span>`;
+  const petPic = (pet: Pet) => (pet.skin?.imageUrl ?? pet.species.imageUrl)
+    ? `<img src="${pet.skin?.imageUrl ?? pet.species.imageUrl}" alt=""/>` : `<span class="dex-noimg" aria-hidden="true">${escapeHtml(pet.species.name.slice(0, 1))}</span>`;
   const petName = (pet: Pet) => escapeHtml(pet.nickname ?? pet.species.name);
   const meter = (label: string, value: number, max: number, tone: string) => `<div class="care-meter ${tone}">
       <div class="care-meter-head"><span>${label}</span><b>${value.toLocaleString()} / ${max.toLocaleString()}</b></div>
@@ -405,11 +453,50 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     busy = false; refresh();
     panel.querySelector<HTMLButtonElement>(focusSelector)?.focus();
   };
+  // 스킨 사기·입히기·벗기기 → 목록·잔액·펫을 다시 맞추고 마이룸에도 알림
+  const skinAct = async (button: HTMLButtonElement) => {
+    if (skinPending !== null || busy || buying !== null) return;
+    const skinId = Number(button.dataset.skinBuy ?? button.dataset.skinOn ?? button.dataset.skinId);
+    const skin = skins?.find(entry => entry.skinId === skinId);
+    if (!skin) return;
+    if (button.dataset.skinBuy && balance !== null && balance < skin.priceCell) {
+      result.textContent = `보유 셀이 부족해요. ${skin.name} 스킨은 ${skin.priceCell.toLocaleString()}셀이에요. (보유 ${balance.toLocaleString()}셀)`;
+      result.dataset.state = 'error';
+      return;
+    }
+    skinPending = skinId; result.textContent = ''; refresh();
+    try {
+      let pet: Pet;
+      if (button.dataset.skinBuy) {
+        const bought = await buySkin(skinId);
+        balance = bought.balance; pet = bought.pet;
+        result.textContent = `${skin.name} 스킨을 샀어요. ${pet.nickname ?? pet.species.name}에게 입혔어요.`;
+      } else if (button.dataset.skinOn) {
+        pet = await setPetSkin(Number(button.dataset.skinPet), skinId);
+        result.textContent = `${pet.nickname ?? pet.species.name}에게 ${skin.name} 스킨을 입혔어요.`;
+      } else {
+        pet = await setPetSkin(Number(button.dataset.skinOff), null);
+        result.textContent = `${pet.nickname ?? pet.species.name}의 스킨을 벗겼어요. 기본 모습으로 돌아왔어요.`;
+      }
+      result.dataset.state = 'success';
+      myPets = myPets.map(p => p.userPetId === pet.userPetId ? pet : p);
+      skins = await getSkins().catch(() => skins);
+      onChange();
+    } catch (error) {
+      result.textContent = error instanceof Error ? error.message : '처리하지 못했어요.';
+      result.dataset.state = 'error';
+    }
+    skinPending = null; refresh();
+    // 같은 스킨 카드의 버튼으로 포커스 되돌리기
+    panel.querySelector<HTMLButtonElement>(`#skin-${skinId}`)?.closest('article')?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  };
   // 서버에서 상품·보유 개수·셀 잔액을 한 번에 불러오기
   const loadServer = async () => {
     try {
-      const [items, inventory, me, gachaPools, pets] = await Promise.all([getShopItems(), getInventory(), getMe(), getGachaPools(), getMyPets()]);
+      const [items, inventory, me, gachaPools, pets, skinList] = await Promise.all([getShopItems(), getInventory(), getMe(), getGachaPools(), getMyPets(),
+        getSkins().catch(() => null)]);   // 스킨 서버가 없어도 상점 나머지는 열리게
       myPets = pets;
+      skins = skinList;
       if (careId === null || !pets.some(p => p.userPetId === careId)) careId = (pets.find(p => p.isRepresentative) ?? pets[0])?.userPetId ?? null;
       careDetail = null;
       serverItems = items;
@@ -541,6 +628,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
     if (button.dataset.carePet) { selectCare(Number(button.dataset.carePet)); panel.querySelector<HTMLButtonElement>(`[data-care-pet="${button.dataset.carePet}"]`)?.focus(); return; }
     if (button.dataset.goto) { selectTab(Number(button.dataset.goto)); return; }
+    if (button.dataset.skinBuy || button.dataset.skinOn || button.dataset.skinOff) { void skinAct(button); return; }
     const named = (pet: Pet) => pet.nickname ?? pet.species.name;
     if (button.dataset.feed) {
       const itemId = Number(button.dataset.feed);

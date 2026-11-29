@@ -40,6 +40,7 @@ type Ball = { mesh: Mesh; vx: number; vz: number };
 
 export function createPetYard(scene: Scene, shadows: ShadowGenerator, area: YardArea) {
   const roamers = new Map<string, Roamer>();
+  const loadedLook = new Map<string, string>();   // 펫 id → 불러온 모델·그림 (스킨이 바뀌었는지 비교)
   const loading = new Set<string>();
   let wanted = new Set<string>();
   const { world } = area;
@@ -107,6 +108,7 @@ export function createPetYard(scene: Scene, shadows: ShadowGenerator, area: Yard
       const roamer: Roamer = { model, zone, target: start, wait: Math.random() * 2, hop: 0, hopHeight: 0, time: Math.random() * 10, chasing: null };
       nextTarget(roamer);
       roamers.set(pet.id, roamer);
+      loadedLook.set(pet.id, lookOf(pet));
     } catch (error) {
       if (!scene.isDisposed) console.warn('마당 펫을 불러오지 못했어요.', error);
     } finally {
@@ -165,12 +167,15 @@ export function createPetYard(scene: Scene, shadows: ShadowGenerator, area: Yard
     }
   });
 
+  const lookOf = (pet: YardPet) => `${pet.modelPath ?? ''}|${pet.imageUrl ?? ''}|${pet.height ?? ''}`;
   let owned: YardPet[] = [];
   let equipped: EquippedPet | null = null;
   const refresh = () => {
     const isEquipped = (pet: YardPet) => !!equipped && (equipped.id ? pet.id === equipped.id : pet.name === equipped.name);
     const pets = owned.filter(pet => !isEquipped(pet));
     wanted = new Set(pets.map(pet => pet.id));
+    // 스킨을 바꿔 모델이 달라진 펫은 내렸다가 새 모델로 다시 올림
+    for (const pet of pets) if (roamers.has(pet.id) && loadedLook.get(pet.id) !== lookOf(pet)) remove(pet.id);
     for (const id of [...roamers.keys()]) if (!wanted.has(id)) remove(id);
     for (const pet of pets) if (!roamers.has(pet.id) && !loading.has(pet.id)) void add(pet);
   };

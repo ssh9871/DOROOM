@@ -162,7 +162,7 @@ export function startApp() {
     let yardPets: ReturnType<typeof yardPetOf>[] = [];
     const petWindow = createPetWindow(root!.querySelector<HTMLElement>('#pet-window')!, pet => {
       representative = pet;
-      const key = pet ? `${pet.userPetId}` : 'none';
+      const key = pet ? `${pet.userPetId}:${pet.skin?.code ?? ''}` : 'none';   // 스킨을 바꿔도 다시 불러오게
       if (key === representativeKey) return;
       representativeKey = key;
       room?.setPet(roomPetOf(pet));
@@ -171,7 +171,8 @@ export function startApp() {
       room?.setYardPets(yardPets);
     });
     void petWindow.refresh();
-    const updateEquipment = () => { if (pets.open) void petWindow.refresh(); };
+    // 상점에서 뽑기·돌보기·스킨 변경 → 펫 목록을 다시 불러와 마이룸·정원 모델까지 맞춤
+    const updateEquipment = () => { void petWindow.refresh(); };
     const setMenu = (open: boolean) => {
       menu.hidden = !open;
       menuToggle.setAttribute('aria-expanded', String(open));

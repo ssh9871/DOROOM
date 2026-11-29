@@ -2,16 +2,18 @@
 // 칸 목록 = 펫 뽑기에 나오는 펫(시연용 4종) + 그 밖에 내가 가진 펫. 가진 펫은 컬러, 없는 펫은 흐리게.
 // [장비] 탭: 대표 펫의 장비 칸(등급만큼 열림: 노말 1 · 레어 2 · 레전드 3) + 장비 도감. 칸 종류는 자유,
 //            한 펫에 같은 종류는 하나만, 끼우면 가방에서 1개 빠지고 빼면 돌아온다 (서버 규칙과 같음).
-import type { Equipment, GachaPool, Grade, Pet, PetDetail, PetGear, PetSpecies } from '../../../shared/types';
+import type { Equipment, GachaPool, Grade, Pet, PetDetail, PetGear, PetSkin, PetSpecies } from '../../../shared/types';
 import { getGachaPools, getInventory } from '../api/shop';
 import { peekDemoPick, setDemoPick } from '../pets/demoPick';
 import { equipToPet, getMyPets, getPetDetail, getPetGear, setRepresentativePet, unequipFromPet } from '../api/pets';
+import { getSkins, setPetSkin } from '../api/skins';
 
 const gradeLabel: Record<Grade, string> = { NORMAL: '노말', RARE: '레어', LEGEND: '레전드' };
 const statName: Record<string, string> = { BULLET_SPEED: '탄속', MAX_HP: '체력', MOVE_SPEED: '이동 속도', ATTACK: '공격력' };
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
-const petImage = (species: PetSpecies, alt = '') => species.imageUrl
-  ? `<img src="${species.imageUrl}" alt="${escapeHtml(alt)}"/>`
+// 펫 그림: 스킨을 끼고 있으면 스킨 그림
+const petImage = (species: PetSpecies, alt = '', pet?: Pet) => (pet?.skin?.imageUrl ?? species.imageUrl)
+  ? `<img src="${pet?.skin?.imageUrl ?? species.imageUrl}" alt="${escapeHtml(alt)}"/>`
   : `<span class="pet-noimg" aria-hidden="true">${escapeHtml(species.name.slice(0, 1))}</span>`;
 const gearImage = (eq: Equipment, alt = '') => eq.imageUrl
   ? `<img src="${eq.imageUrl}" alt="${escapeHtml(alt)}"/>`
@@ -36,16 +38,18 @@ const modelCodes = new Set(['dog', 'cat', 'panda', 'gumiho',
 // 마이룸에서 맞출 모델 전체 높이. 기본 .75 — 구미호는 꼬리가 머리 위로 솟아서 전체 높이로 맞추면 몸이 작아지므로
 // 몸통 높이가 판다와 같아지도록 크게 잡는다 (판다 몸통 1.44/전체 1.57, 구미호 몸통 1.27/전체 2.03 → 약 1.1)
 // 생성 모델 20종은 몸통이 다른 펫과 비슷한 크기로 보이도록, 귀·뿔·꼬리까지 포함한 전체 높이를 모델마다 따로 잡는다.
-// 모델 전체 높이(귀·뿔·꼬리 포함). 노말 생성 모델 20종은 몸통 정육면체가 모두 같은 크기(약 0.56)가 되도록 맞춘 값 — 강아지·고양이와도 비슷한 크기
-const modelHeight: Record<string, number> = { gumiho: 1.1,
-  beaver: .80, bee: 1.07, boar: .79, caterpillar: .78, chick: .78, cow: .79, crab: .67, deer: .91, elephant: .68, fish: .69,
+// 모델 전체 높이(귀·뿔·꼬리 포함). 노말 펫 22종(강아지·고양이 포함)은 몸통이 모두 같은 크기(약 0.56)로 보이도록 맞춘 값
+const modelHeight: Record<string, number> = { gumiho: 1.1, dog: .67, cat: .73,
+  beaver: .80, bee: 1.07, boar: .78, caterpillar: .78, chick: .78, cow: .79, crab: .67, deer: .91, elephant: .68, fish: .75,
   giraffe: .88, koala: .71, lion: .91, monkey: .98, parrot: .80, penguin: .68, pig: .73, polarbear: .76, rabbit: 1.01, tiger: .87 };
 /** 마이룸이 따라다니게 할 펫 정보 (room.setPet 에 그대로 넘긴다) */
 export const roomPetOf = (pet: Pet | undefined) => pet
   ? { id: String(pet.userPetId), name: pet.nickname ?? pet.species.name,
-      modelPath: pet.species.code && modelCodes.has(pet.species.code) ? `pet/pet-${pet.species.code}.glb` : null,
-      imageUrl: pet.species.imageUrl ?? null,
-      height: (pet.species.code && modelHeight[pet.species.code]) || undefined }
+      // 스킨을 끼고 있으면 스킨 모델·그림·높이 (높이는 몸통이 기본 모습과 같은 크기로 보이게 맞춘 값)
+      modelPath: pet.skin?.modelUrl ? pet.skin.modelUrl.replace(/^\/assets\//, '')
+        : pet.species.code && modelCodes.has(pet.species.code) ? `pet/pet-${pet.species.code}.glb` : null,
+      imageUrl: pet.skin?.imageUrl ?? pet.species.imageUrl ?? null,
+      height: pet.skin?.modelHeight ?? ((pet.species.code && modelHeight[pet.species.code]) || undefined) }
   : null;
 
 /** 펫 정원 마당에서 돌아다닐 펫 정보 (등급별 구역: 레전드 성역 · 레어 별빛 정원 · 노말 그 밖) */
@@ -65,6 +69,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   let gearSlot: number | null = null;       // 장비 탭에서 고른 칸 번호 (없으면 자동)
   let busy = false;
   let message = '';
+  let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 입히기·벗기기)
   let failed = false;
 
   // ── 펫 탭 ───────────────────────────────────────────────
@@ -83,7 +88,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     }
     const exp = pet.expToNext === 0 ? '최대 레벨' : `경험치 ${pet.exp}/${pet.expToNext}`;
     return `<section class="pet-detail" aria-labelledby="pet-name">
-        <div class="pet-preview">${petImage(species, `${name} 미리보기`)}</div>
+        <div class="pet-preview">${petImage(species, `${name} 미리보기`, pet)}</div>
         <h3 id="pet-name">${escapeHtml(name)} ${grade}</h3>
         <dl class="pet-stats">
           <div><dt>호감도</dt><dd>${pet.affection}/100</dd></div>
@@ -92,10 +97,25 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
         </dl>
         <p class="pet-progress">Lv. ${pet.level} · ${exp}</p>
         ${petGearRow(pet)}
+        ${petSkinRow(pet)}
         <button class="pet-equip-button${pet.isRepresentative ? ' equipped' : ''}" data-equip="${pet.userPetId}" ${busy ? 'disabled' : ''}>
           ${busy ? '바꾸는 중' : pet.isRepresentative ? '해제' : '장착'}</button>
         <p class="pet-window-message" role="status">${escapeHtml(message)}</p>
       </section>`;
+  };
+
+  /** 펫 탭 상세: 스킨 고르기 (기본 / 산 스킨). 안 샀으면 상점 안내 */
+  const petSkinRow = (pet: Pet) => {
+    const skin = skins.find(k => k.species.speciesId === pet.species.speciesId);
+    if (!skin) return '';
+    if (!skin.owned) {
+      return `<div class="pet-skin-row"><span>스킨</span><p class="pet-skin-hint">${escapeHtml(skin.name)} 스킨은 펫 상점 [펫 스킨]에서 ${skin.priceCell.toLocaleString()}셀에 살 수 있어요.</p></div>`;
+    }
+    const worn = pet.skin?.skinId === skin.skinId;
+    return `<div class="pet-skin-row" role="group" aria-label="스킨 고르기"><span>스킨</span>
+      <button class="pet-skin-choice" data-skin-pet="${pet.userPetId}" data-skin-set="" aria-pressed="${!worn}" ${busy ? 'disabled' : ''}>기본</button>
+      <button class="pet-skin-choice" data-skin-pet="${pet.userPetId}" data-skin-set="${skin.skinId}" aria-pressed="${worn}" ${busy ? 'disabled' : ''}>
+        ${skin.imageUrl ? `<img src="${skin.imageUrl}" alt=""/>` : ''}${escapeHtml(skin.name)}</button></div>`;
   };
 
   /** 펫 탭 상세: 이 펫이 끼고 있는 장비 3칸 (작게) */
@@ -115,7 +135,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     const cards = slots.map(({ species, pet }) => `<button class="pet-card${pet ? '' : ' is-locked'}" data-species="${species.speciesId}"
         aria-pressed="${selected === species.speciesId}" aria-label="${escapeHtml(species.name)}${pet ? '' : ', 아직 없음'}">
         ${pet?.isRepresentative ? '<span class="pet-equipped-badge">장착중</span>' : ''}
-        ${petImage(species)}<strong>${escapeHtml(pet?.nickname ?? species.name)}</strong></button>`).join('');
+        ${petImage(species, '', pet)}<strong>${escapeHtml(pet?.nickname ?? species.name)}</strong></button>`).join('');
     return `<div class="pet-list" aria-label="펫 목록">
         <p class="pet-list-count">${slots.length}마리 중 ${owned}마리를 만났어요${demoPick ? ` · 다음 뽑기: ${escapeHtml(demoPick.name)}` : ''}</p>${cards}</div>
       ${detail(slots.find(s => s.species.speciesId === selected))}`;
@@ -127,8 +147,8 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     .filter(s => s.equipment?.equipmentId === equipmentId).map(s => ({ pet, slotNo: s.slotNo })))
     .sort((a, b) => Number(b.pet.isRepresentative) - Number(a.pet.isRepresentative));
   const petName = (pet: Pet) => pet.nickname ?? pet.species.name;
-  const petFace = (pet: Pet) => pet.species.imageUrl
-    ? `<img class="gear-face" src="${pet.species.imageUrl}" alt="" title="${escapeHtml(petName(pet))}"/>`
+  const petFace = (pet: Pet) => (pet.skin?.imageUrl ?? pet.species.imageUrl)
+    ? `<img class="gear-face" src="${pet.skin?.imageUrl ?? pet.species.imageUrl}" alt="" title="${escapeHtml(petName(pet))}"/>`
     : `<span class="gear-face pet-noimg" title="${escapeHtml(petName(pet))}">${escapeHtml(petName(pet).slice(0, 1))}</span>`;
   const equippedSlotOf = (equipmentId: number) => repDetail?.equipments.find(s => s.equipment?.equipmentId === equipmentId)?.slotNo ?? null;
   /** 이 장비를 끼울 칸: 고른 칸 → 같은 종류가 있는 칸(교체) → 첫 빈 칸. 없으면 null */
@@ -153,7 +173,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     }).join('');
     const s = rep.combatStats;
     return `<div class="gear-rep">
-        <div class="gear-rep-pet">${petImage(rep.species)}<div><strong>${escapeHtml(rep.nickname ?? rep.species.name)}</strong> ${gradeTag(rep.species.grade)}
+        <div class="gear-rep-pet">${petImage(rep.species, '', rep)}<div><strong>${escapeHtml(rep.nickname ?? rep.species.name)}</strong> ${gradeTag(rep.species.grade)}
           <small>열린 칸 ${rep.equipSlotCount}/3 · 체력 ${s.maxHp} · 탄속 ${s.bulletSpeed} · 이동 ${s.moveSpeed}</small></div></div>
         <div class="gear-slots">${boxes}</div></div>`;
   };
@@ -254,8 +274,10 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
 
   const refresh = async () => {
     try {
-      const [pools, pets, inv, allGear] = await Promise.all([getGachaPools(), getMyPets(), getInventory(), getPetGear()]);
+      const [pools, pets, inv, allGear, skinList] = await Promise.all([getGachaPools(), getMyPets(), getInventory(), getPetGear(),
+        getSkins().catch(() => [] as PetSkin[])]);   // 스킨 서버가 없어도 펫 창은 열리게
       myPets = pets;
+      skins = skinList;
       petGear = new Map(allGear.map(g => [g.userPetId, g]));
       const pool: GachaPool | undefined = pools.find(p => p.poolType === 'PET');
       const bySpecies = new Map(pets.map(p => [p.species.speciesId, p]));
@@ -348,6 +370,15 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     if (off && repDetail) {
       const slotNo = Number(off.dataset.gearOff), petId = repDetail.userPetId;
       await act(() => unequipFromPet(petId, slotNo), `${slotNo}번 칸 장비를 빼서 가방에 넣었어요.`);
+      return;
+    }
+    const skinBtn = target.closest<HTMLButtonElement>('[data-skin-pet]');
+    if (skinBtn) {
+      if (skinBtn.getAttribute('aria-pressed') === 'true') return;   // 이미 그 모습
+      const petId = Number(skinBtn.dataset.skinPet), skinId = skinBtn.dataset.skinSet ? Number(skinBtn.dataset.skinSet) : null;
+      const name = skins.find(k => k.skinId === skinId)?.name;
+      await act(() => setPetSkin(petId, skinId), skinId === null ? '스킨을 벗겼어요. 기본 모습으로 돌아왔어요.' : `${name} 스킨을 입혔어요.`);
+      container.querySelector<HTMLButtonElement>(`[data-skin-pet="${petId}"][data-skin-set="${skinId ?? ''}"]`)?.focus();
       return;
     }
     const equip = target.closest<HTMLButtonElement>('[data-equip]');

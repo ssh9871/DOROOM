@@ -2202,6 +2202,19 @@ body.leaderboard-open { overflow: hidden; }
 .pet-gear-mini { display:grid; place-items:center; width:40px; height:40px; border:1px dashed #3a4647; border-radius:10px; background:#161a1a; font-style:normal; font-size:14px }
 .pet-gear-mini img { width:32px; height:32px; object-fit:contain }
 .pet-gear-mini.is-locked { opacity:.45 }
+/* P창 펫 탭: 스킨 고르기 (기본 / 산 스킨) */
+.pet-skin-row { display:flex; align-items:center; gap:8px; margin:-6px 0 16px; min-width:0 }
+.pet-skin-row > span { flex-shrink:0; color:#929fa4; font-size:12px; margin-right:2px }
+.pet-skin-choice {
+  display:inline-flex; align-items:center; gap:6px; min-height:40px; padding:4px 12px; min-width:0;
+  border:1px solid #3a4647; border-radius:10px; background:#161a1a; color:#c9d6dc; font-size:13px; font-weight:700; cursor:pointer;
+}
+.pet-skin-choice img { width:30px; height:30px; object-fit:contain; flex-shrink:0 }
+.pet-skin-choice:hover:not(:disabled) { border-color:#4c6b66 }
+.pet-skin-choice[aria-pressed="true"] { border-color:#3f8f6a; background:#173226; color:#e9fff3; box-shadow:inset 0 0 0 1px #3f8f6a }
+.pet-skin-choice:disabled { opacity:.6; cursor:wait }
+.pet-skin-choice:focus-visible { outline:2px solid #8fd0ff; outline-offset:2px }
+.pet-skin-hint { margin:0; color:#929fa4; font-size:12px; line-height:1.4; word-break:keep-all }
 .pet-gear-mini:has(img) { border-style:solid; border-color:#2f5d4b }
 
 /* 시연: 도감 칸을 눌러 다음 펫 뽑기 결과 지정 */
@@ -2373,6 +2386,29 @@ body.leaderboard-open { overflow: hidden; }
 .shop-footer p { margin:0 }
 .pet-shop-dialog #shop-result { color:var(--s-accent); font-weight:700 }
 .pet-shop-dialog #shop-result[data-state="error"],.pet-shop-dialog #shop-save-notice { color:var(--s-warn) }
+.skin-intro { padding-right:20px }
+.skin-intro::after { display:none }
+.skin-groups { display:grid; gap:18px }
+.skin-group h4 { margin-bottom:10px }
+/* 펫 스킨 카드 (창규) — 등급별 색 */
+.skin-item { --item-tint:#e7edd7; --item-edge:#cbd6b7 }
+.skin-item:has(.grade-rare) { --item-tint:#e2ebf6; --item-edge:#bcd0e8 }
+.skin-item:has(.grade-legend) { --item-tint:#f6ecd7; --item-edge:#e6cf9f }
+.skin-item.is-equipped { border-color:var(--s-accent); box-shadow:0 0 0 1px var(--s-accent),0 2px 0 #e9e2cf }
+.skin-item.is-locked .skin-art img { filter:grayscale(.9) opacity(.45) }
+.skin-item.is-locked h3 { color:var(--s-ink-2) }
+.skin-badge {
+  position:absolute; z-index:1; left:7px; top:7px; padding:3px 7px; border-radius:999px;
+  background:var(--s-accent); color:#fff; font-size:11px; font-weight:700;
+}
+.skin-species { display:flex; align-items:center; gap:5px; margin:0; color:var(--s-ink-2); font-size:12px }
+.skin-species .grade-tag { padding:2px 6px; border-radius:5px; font-size:10.5px; font-weight:700; line-height:1.3 }
+.skin-species .grade-normal { background:#dcead6; color:#35633f }
+.skin-species .grade-rare { background:#dbe7f7; color:#2e5b93 }
+.skin-species .grade-legend { background:#f5e3bb; color:#86601a }
+.pet-shop-dialog #shop-panel button.skin-toggle { min-height:44px; padding:7px 9px; border:1px solid #285641; border-radius:9px; font-size:13px; font-weight:700 }
+.pet-shop-dialog #shop-panel button.skin-toggle.is-on { border-color:var(--s-line-strong); background:var(--s-surface); color:var(--s-ink) }
+.pet-shop-dialog #shop-panel button.skin-toggle.is-on:hover:not(:disabled) { background:var(--s-sunk) }
 .pet-shop-dialog .shop-coming h3 { margin:0; color:var(--s-ink) }
 .pet-shop-dialog .shop-coming p { margin:0; color:var(--s-ink-2); font-size:13px; line-height:1.6 }
 

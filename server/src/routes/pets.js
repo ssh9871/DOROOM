@@ -10,6 +10,7 @@ import { pool, withTransaction } from '../db/pool.js';
 import { getPetCombatStats, listPets, setRepresentative } from '../services/petService.js';
 import { getPetDetail, equipToPet, unequipFromPet, listPetGear } from '../services/petEquipmentService.js';
 import { feedPet, patPet, usePotion, evolvePet } from '../services/petCareService.js';
+import { setPetSkin } from '../services/skinService.js';
 // import { addCell } from '../services/cellService.js';
 // import { addItem, useItem, addEquipment, useEquipment, getInventory } from '../services/inventoryService.js';
 
@@ -67,6 +68,13 @@ router.post('/:userPetId/evolve', wrap(async (req, res) => {
   ok(res, await withTransaction(client => evolvePet(client, req.userId, petIdOf(req))));
 }));
 router.post('/transfer-exp', todo);
+// PUT /pets/:userPetId/skin {skinId | null} → Pet   산 스킨 끼기·벗기 (창규)
+router.put('/:userPetId/skin', wrap(async (req, res) => {
+  const raw = req.body?.skinId;
+  const skinId = raw === null || raw === undefined ? null : Number(raw);
+  if (skinId !== null && !Number.isInteger(skinId)) throw new AppError('VALIDATION', 'skinId 는 숫자 또는 null');
+  ok(res, await withTransaction(client => setPetSkin(client, req.userId, Number(req.params.userPetId), skinId)));
+}));
 // 장비 장착·해제 (창규). 칸 종류 자유, 같은 종류 중복 금지, 끼우면 가방에서 1개 빠짐 → PetDetail
 router.put('/:userPetId/equipments/:slotNo', wrap(async (req, res) => {
   const equipmentId = Number(req.body?.equipmentId);
