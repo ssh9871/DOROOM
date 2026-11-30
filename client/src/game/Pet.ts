@@ -1,5 +1,5 @@
 import { PET, PLAYER, WORLD } from './config';
-import type { BattlePet } from './petCatalog';
+import { petSkillCooldownMultiplier, type BattlePet } from './petCatalog';
 import type { Player } from './Player';
 import { skillCooldown, type SkillId } from './progress';
 import { drawSprite } from './sprites';
@@ -12,27 +12,34 @@ export class Pet {
   y = 0;
   cooldownRemaining = 0;
   effectRemaining = 0;
+  private cooldownSec: number | null = skillCooldown;
   private castRemaining = 0;
   private time = 0;
   private pet?: BattlePet;
   skill: SkillId = 'shield';
 
+  get skillLocked(): boolean {
+    return this.cooldownSec === null;
+  }
+
   reset(player: Player, skill: SkillId, pet?: BattlePet): void {
     this.x = player.x + PET.offsetX;
     this.y = player.y + PET.offsetY;
     this.cooldownRemaining = this.effectRemaining = this.castRemaining = this.time = 0;
+    const multiplier = petSkillCooldownMultiplier(pet?.affection);
+    this.cooldownSec = multiplier === null ? null : (pet?.ability.cooldownSec ?? skillCooldown) * multiplier;
     this.skill = skill;
     this.pet = pet;
   }
 
   activate(player: Player, clear: () => void): boolean {
-    if (this.cooldownRemaining > 0) return false;
+    if (this.cooldownSec === null || this.cooldownRemaining > 0) return false;
     if (this.skill === 'heal') {
       const healHp = this.pet && Math.max(1, Math.round(PLAYER.maxHp * this.pet.ability.effectValue / 100));
       if (!player.heal(healHp)) return false;
     }
     if (this.skill === 'clear') clear();
-    this.cooldownRemaining = this.pet?.ability.cooldownSec ?? skillCooldown;
+    this.cooldownRemaining = this.cooldownSec;
     this.effectRemaining = this.skill === 'shield' ? 3 : this.skill === 'rapid-fire' ? 5 : 0;
     this.castRemaining = castDuration;
     this.apply(player);

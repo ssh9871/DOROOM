@@ -4,10 +4,10 @@ import { asset, areaImage, drawSprite, loadBattle, loadSprite } from '../game/sp
 import { endlessStages, operations, speakers, stages, type Dialogue } from '../game/stages';
 import { endlessStagePool, totalZoneBonus } from '../game/endless';
 import { BOSS_TIME_LIMIT, skills, upgradeIds, upgrades, type Levels, type RunResult, type RunSetup, type SkillId, type UpgradeId } from '../game/progress';
-import { battlePets, battlePetStats } from '../game/petCatalog';
+import { battlePets, battlePetStats, petSkillCooldownMultiplier } from '../game/petCatalog';
 import type { GameResult, GameStartRequest, Pet, StageList, StatUpgrade } from '../../../shared/types';
 import { minigameApi } from '../api/minigame';
-import { petGearLabels, petGearSlots } from './petGear';
+import { petGearByPart, petGearSlots } from './petGear';
 import { formatRankingWeek } from './weeklyRanking';
 
 const icon = (key: string) => `<img src="${asset(`ui/${key}`)}" alt="">`;
@@ -19,15 +19,17 @@ const statCodes = { amount: 'PROJECTILE_COUNT', damage: 'DAMAGE', size: 'PROJECT
 const abilityIds: Record<string, SkillId> = { HEAL: 'heal', RAPID_FIRE: 'rapid-fire', SHIELD: 'shield', BULLET_CLEAR: 'clear' };
 const sortieScore = (seconds: number, kills: number) => Math.floor(Math.round(seconds * 1000) / 1000) * 10 + kills * 5;
 const earned = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero' });
+const cooldownDisplay = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
 const damageDisplay = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
-const speedDisplay = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 1 });
+const percentDisplay = new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 1 });
 const buffIcons = new Map([
   ['INVINCIBLE', 'buff-invincible'], ['EXP_BOOST', 'buff-exp'], ['CELL_BOOST', 'buff-cell'],
 ]);
 const audioChannels = { bgm: 'BGM', sfx: '효과음' } as const;
+const gradeLabels = { NORMAL: '일반', RARE: '희귀', LEGEND: '전설' } as const;
 const navigationSounds = new Set([
   'main', 'modes', 'map', 'map-point', 'intro', 'endless', 'next-line', 'skip-line', 'retry', 'result-map',
-  'upgrades', 'pets', 'gear', 'back-gear', 'rank', 'settings',
+  'upgrades', 'pets', 'rank', 'settings',
 ]);
 function minigameLevels(stats: StatUpgrade[]): Levels {
   return Object.fromEntries(upgradeIds.map(id => {
@@ -48,26 +50,30 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
   overlay.innerHTML = `
     <div class="mg-frame">
       <section class="mg-battle" hidden aria-label="전투">
-        <aside class="mg-hud">
-          <p class="mg-mode"></p><h2 class="mg-area"></h2>
-          <p>${icon('hud-time')} <span class="mg-time"></span></p>
-          <p>${icon('hud-score')} 점수 <strong class="mg-score"></strong></p>
-          <p>최근 최고 점수 <strong class="mg-best"></strong></p>
-          <button type="button" class="mg-boss-skip" data-action="skip-boss" hidden>보스로 스킵</button>
+        <aside class="mg-hud mg-mission-hud">
+          <div><p class="mg-mode"></p><h2 class="mg-area"></h2></div>
+          <p><small>경과 시간</small><span class="mg-time"></span></p>
+          <p><small>점수</small><strong class="mg-score"></strong><small>최고 <span class="mg-best"></span></small></p>
+          <div class="mg-hud-actions">
+            ${button('pause', '일시정지')}
+            <button type="button" data-action="skip-boss" hidden>보스로 스킵</button>
+          </div>
         </aside>
-        <div class="mg-playfield">
-          <canvas id="game" width="480" height="720" tabindex="0"
-            aria-label="전투 화면. 방향키 또는 WASD 이동, Shift 정밀 이동, E 펫 스킬, Esc 일시정지"></canvas>
-          <div class="mg-boss" hidden><label for="mg-boss-hp"></label><progress id="mg-boss-hp"></progress><small class="mg-boss-time" hidden></small></div>
-          <p class="mg-warning" role="status" hidden></p>
-          <section class="mg-pause" hidden aria-label="일시정지">
-            <h2>일시정지</h2>${button('resume', '계속하기')}${button('settings', '설정')}${button('abort', '출동 중단')}
-          </section>
+        <div class="mg-arena">
+          <div class="mg-playfield">
+            <canvas id="game" width="480" height="720" tabindex="0"
+              aria-label="전투 화면. 방향키 또는 WASD 이동, Shift 정밀 이동, E 펫 스킬, Esc 일시정지"></canvas>
+            <div class="mg-boss" hidden><label for="mg-boss-hp"></label><progress id="mg-boss-hp"></progress><small class="mg-boss-time" hidden></small></div>
+            <p class="mg-warning" role="status" hidden></p>
+            <section class="mg-pause" hidden aria-label="일시정지">
+              <h2>일시정지</h2>${button('resume', '계속하기')}${button('settings', '설정')}${button('abort', '출동 중단')}
+            </section>
+          </div>
         </div>
-        <aside class="mg-hud">
-          <p>${icon('hud-hp')} <strong class="mg-hp"></strong></p>
+        <aside class="mg-hud mg-survival-hud">
+          <div class="mg-hp-line"><strong class="mg-hp"></strong><div class="mg-meter mg-hp-meter" role="progressbar" aria-label="전투 체력" aria-valuemin="0"></div></div>
           <p class="mg-entry-shield" hidden>${icon('buff-invincible')} <strong></strong></p>
-          <button type="button" class="mg-skill" data-action="skill"><img alt=""><span></span></button>
+          <button type="button" class="mg-skill" data-action="skill"><img alt=""><span><strong></strong><small></small></span></button>
           <p class="mg-keys">방향키 / WASD 이동<br>Shift 정밀 이동<br>Esc 일시정지</p>
         </aside>
       </section>
@@ -83,7 +89,6 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
         <form method="dialog" class="mg-settings-actions"><button>닫기</button></form>
       </dialog>
     </div>`;
-  const frame = overlay.querySelector<HTMLElement>('.mg-frame')!;
   const menu = overlay.querySelector<HTMLElement>('.mg-menu')!;
   const battle = overlay.querySelector<HTMLElement>('.mg-battle')!;
   const canvas = overlay.querySelector<HTMLCanvasElement>('canvas')!;
@@ -95,13 +100,16 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
   const bossHp = bossHud.querySelector('progress')!;
   const bossTime = bossHud.querySelector<HTMLElement>('.mg-boss-time')!;
   const skillButton = overlay.querySelector<HTMLButtonElement>('.mg-skill')!;
-  const bossSkip = overlay.querySelector<HTMLButtonElement>('.mg-boss-skip')!;
+  const bossSkip = overlay.querySelector<HTMLButtonElement>('[data-action="skip-boss"]')!;
+  const pauseButton = overlay.querySelector<HTMLButtonElement>('[data-action="pause"]')!;
   const skillIcon = skillButton.querySelector('img')!;
-  const skillLabel = skillButton.querySelector('span')!;
+  const skillLabel = skillButton.querySelector('strong')!;
+  const skillStatus = skillButton.querySelector('small')!;
   const mode = overlay.querySelector('.mg-mode')!;
   const area = overlay.querySelector('.mg-area')!;
   const time = overlay.querySelector('.mg-time')!;
   const hp = overlay.querySelector('.mg-hp')!;
+  const hpMeter = overlay.querySelector('.mg-hp-meter')!;
   const entryShield = overlay.querySelector<HTMLElement>('.mg-entry-shield')!;
   const entryShieldTime = entryShield.querySelector('strong')!;
   const score = overlay.querySelector('.mg-score')!;
@@ -149,6 +157,16 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     if (node.textContent !== value) node.textContent = value;
   }
 
+  function syncMeter(meter: Element, value: number, max: number): void {
+    if (meter.childElementCount !== max) {
+      meter.replaceChildren(...Array.from({ length: max }, () => document.createElement('span')));
+      meter.setAttribute('aria-valuemax', String(max));
+    } else if (meter.getAttribute('aria-valuenow') === String(value)) return;
+
+    meter.setAttribute('aria-valuenow', String(value));
+    Array.from(meter.children).forEach((cell, index) => cell.toggleAttribute('data-filled', index < value));
+  }
+
   function syncBattle(): void {
     if (!active) return;
     syncAudioPause();
@@ -163,6 +181,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       : `${current.id} ${current.name}`);
     write(time, clock(game.elapsed));
     write(hp, `${game.player.hp} / ${game.player.maxHp} HP`);
+    syncMeter(hpMeter, game.player.hp, game.player.maxHp);
     const shieldSeconds = Math.ceil(game.player.entryShieldRemaining);
     entryShield.hidden = shieldSeconds === 0;
     write(entryShieldTime, `입장 무적 ${shieldSeconds}초`);
@@ -171,9 +190,10 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     const cooldown = Math.ceil(game.pet.cooldownRemaining);
     const effect = Math.ceil(game.pet.effectRemaining);
     const status = effect ? `효과 적용 중 ${effect}초` : cooldown ? `재사용 대기 ${cooldown}초` : '사용 가능';
-    write(skillLabel, `${skills[skill].name} [E] · ${status}`);
+    write(skillLabel, skills[skill].name);
+    write(skillStatus, game.pet.skillLocked ? '호감도 0 · 사용 불가' : `E · ${status}`);
     if (skillIcon.getAttribute('src') !== asset(`ui/skill-${skill}`)) skillIcon.src = asset(`ui/skill-${skill}`);
-    skillButton.disabled = game.state !== 'playing' || cooldown > 0;
+    skillButton.disabled = game.state !== 'playing' || game.pet.skillLocked || cooldown > 0;
     if (warning.dataset.kind !== game.warning) {
       warning.dataset.kind = game.warning;
       warning.hidden = !game.warning;
@@ -205,12 +225,12 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       if (remaining !== undefined) write(bossTime, `정화 제한 ${Math.ceil(remaining)}초`);
     }
     pause.hidden = game.state !== 'paused';
+    pauseButton.disabled = game.state !== 'playing';
     if (!pause.hidden && !settings.open && !pause.contains(document.activeElement) && document.activeElement !== canvas) canvas.focus();
   }
 
   const game = new Game(canvas, syncBattle, finish, audio.effect);
   const syncAudioPause = () => audio.setPaused(document.hidden || game.state === 'paused');
-  const resize = () => frame.style.setProperty('--mg-scale', String(Math.min(overlay.clientWidth / 1280, overlay.clientHeight / 720)));
 
   for (const channel of ['bgm', 'sfx'] as const) {
     const volume = settings.querySelector<HTMLInputElement>(`#mg-volume-${channel}`)!;
@@ -233,13 +253,17 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     battle.inert = keepBattle;
     menu.hidden = false;
     menu.classList.toggle('mg-dialogue-over-battle', keepBattle);
-    menu.style.backgroundImage = background ? `url("${asset(background)}")` : '';
+    menu.style.setProperty('--mg-menu-art', background ? `url("${asset(background)}")` : 'none');
     menu.innerHTML = html;
     (focus ? menu.querySelector<HTMLElement>(focus) : menu.querySelector<HTMLElement>('h1, h2'))?.focus();
   }
 
   const heading = (title: string) => `<h1 tabindex="-1">${title}</h1>`;
   const panel = (title: string, content: string) => `<div class="mg-panel">${heading(title)}${content}</div>`;
+  const view = (title: string, content: string, back = '', status = '') => `<div class="mg-view">
+    <header class="mg-view-heading">${heading(title)}${status}</header>${content}
+    <footer class="mg-view-actions">${button('main', '메인화면으로')}${back}</footer>
+  </div>`;
 
   function fail(title: string, error: unknown, action: string, back: string): void {
     show(panel(title, `<p role="alert"></p>${button(action, '다시 시도')} ${button(back, '돌아가기')}`));
@@ -276,28 +300,35 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     syncAudioPause();
     audio.setMusic('lobby');
     show(`
-      <button type="button" class="mg-debug" data-action="debug" aria-pressed="${debug}">디버그 모드${debug ? ' 켜짐' : ''}</button>
-      <div class="mg-exit">${button('exit', 'DOROBUS로 돌아가기')}</div>
-      <div class="mg-main-panel">
+      <div class="mg-home">
+        <div class="mg-home-tools">
+          <button type="button" class="mg-debug" data-action="debug" aria-pressed="${debug}">디버그 모드${debug ? ' 켜짐' : ''}</button>
+          <div>${button('settings', '설정')}${button('exit', 'DOROBUS로 돌아가기')}</div>
+        </div>
         ${heading('도로랜드: 펫 정화 작전')}
         <div class="mg-main-actions">
           ${button('modes', '게임 시작', 'menu-start')}
           ${button('upgrades', '능력치 강화', 'menu-upgrade')}
           ${button('pets', '펫 설정', 'menu-pets')}
           ${button('rank', '랭킹', 'menu-ranking')}
-          ${button('settings', '설정')}
         </div>
       </div>`, 'scenes/main-hangar');
   }
 
   function modes(): void {
     const open = canEnterEndless();
-    show(panel('출동 모드 선택', `
+    show(view('출동 모드 선택', `
       <div class="mg-choices">
-        <div>${button('map', '스테이지 모드', 'mode-stage')}<p>작전 지도를 따라 오류의 원인을 찾으세요.</p></div>
-        <div><button type="button" data-action="endless" ${open ? '' : 'disabled'}>${icon('mode-endless')} 무한 모드</button>
-          <p>${open ? '네 구역을 순환하며 오래 살아남으세요.' : '4-3 클리어 후 해금'}</p></div>
-      </div>${button('main', '메인으로')}`), 'scenes/main-hangar');
+        <section style="--mg-mode-art:url('${asset(areaImage(0, 'map'))}')">
+          <h2>스테이지 모드</h2><p>작전 지도를 따라 보스를 정화하고 다음 구역을 여세요.</p>
+          ${button('map', '작전 지도 열기')}
+        </section>
+        <section style="--mg-mode-art:url('${asset(areaImage(3, 'battle'))}')">
+          ${open ? '' : '<small>4-3 클리어 후 해금</small>'}
+          <h2>무한 모드</h2><p>네 구역을 순환하면서 생존 시간과 점수에 도전하세요.</p>
+          <button type="button" data-action="endless" ${open ? '' : 'disabled'}>${open ? '무한 모드 입장' : '잠김'}</button>
+        </section>
+      </div>`));
   }
 
   function map(focusPoint = false): void {
@@ -312,9 +343,9 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     }).join('');
     const tabs = operations.map((name, index) =>
       `<button type="button" data-zone="${index}" aria-pressed="${index === zone}">${index + 1}. ${name}</button>`).join('');
-    show(`<div class="mg-map-panel">${heading('작전 지도')}<nav class="mg-tabs">${tabs}</nav>
-      <div class="mg-map" style="background-image:url('${asset(areaImage(zone, 'map'))}')">${points}</div>
-      ${button('modes', '모드 선택으로')}</div>`, '', false, focusPoint ? `[data-stage="${selected}"]` : undefined);
+    show(view('작전 지도', `<nav class="mg-tabs" aria-label="작전 구역">${tabs}</nav>
+      <div class="mg-map-space"><div class="mg-map" style="background-image:url('${asset(areaImage(zone, 'map'))}')">${points}</div></div>`,
+    button('modes', '모드 선택')), '', false, focusPoint ? `[data-stage="${selected}"]` : undefined);
   }
 
   async function loadEntryBuffs(shop: HTMLElement): Promise<void> {
@@ -329,14 +360,15 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
         const key = typeof type === 'string' ? buffIcons.get(type) : undefined;
         if (!key) continue;
         const label = document.createElement('label');
-        label.innerHTML = `<input type="checkbox" name="entry-buff">${icon(key)}<span><strong></strong><small></small></span>`;
+        label.innerHTML = `<input type="checkbox" name="entry-buff">${icon(key)}<span><strong></strong><small></small></span><span class="mg-cells"></span>`;
         const input = label.querySelector('input')!;
         input.value = String(itemId);
         input.dataset.price = String(priceCell);
         label.querySelector('strong')!.textContent = name;
         const effect = type === 'INVINCIBLE' && typeof sec === 'number' ? `무적 ${sec}초`
           : typeof percent === 'number' ? `${type === 'EXP_BOOST' ? '펫 경험치' : '점수 보상 셀'} ${1 + percent / 100}배` : '';
-        label.querySelector('small')!.textContent = [effect, `${priceCell.toLocaleString()}셀`].filter(Boolean).join(' · ');
+        label.querySelector('small')!.textContent = effect;
+        label.querySelector('.mg-cells')!.textContent = `${priceCell.toLocaleString()}셀`;
         list.append(label);
       }
       if (!list.childElementCount) list.textContent = '선택할 수 있는 입장 버프가 없어요.';
@@ -351,22 +383,26 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     const allowed = isStage ? canEnterStage(selected) : canEnterEndless();
     retry = isRetry;
     pending = undefined;
+    const entryAction = isStage ? 'enter' : 'enter-endless';
     const details = isStage ? `<p>${stage.intro}</p>
-      <p>목표 · ${stage.bossName} 정화 및 ${stage.objective}</p><p>5분까지 일반 웨이브 · 이후 보스전</p>
+      <dl class="mg-brief-details"><div><dt>목표</dt><dd>${stage.objective}</dd></div><div><dt>보스</dt><dd>${stage.bossName}</dd></div></dl>
+      <p>5분까지 일반 웨이브 · 이후 보스전</p>
       ${selected > 0 ? `<p>보스전은 ${BOSS_TIME_LIMIT}초 동안 진행돼요. 발사체 개수·피해량을 강화하거나 펫 설정에서 출전 펫을 바꿔 보세요.</p>` : ''}`
       : '<p>네 구역을 순환하며 오래 살아남으세요.</p>';
-    const shop = allowed ? `<section class="mg-entry-shop" aria-labelledby="mg-entry-title">
-      <h2 id="mg-entry-title">미니게임 입장 상점</h2>
+    const shop = allowed ? `<section class="mg-section mg-entry-shop" aria-labelledby="mg-entry-title">
+      <header class="mg-section-heading"><h2 id="mg-entry-title">입장 버프</h2><span class="mg-cells">${icon('hud-cell')} 보유 ${cells.toLocaleString()}셀</span></header>
       ${debug ? '<p>디버그 모드에서는 입장 버프를 사용할 수 없어요.</p>' : ''}
       <fieldset ${debug ? 'disabled' : ''} aria-labelledby="mg-entry-title">
         <div class="mg-buff-list"></div>
       </fieldset>
-      <p>${icon('hud-cell')} 보유 ${cells.toLocaleString()}셀 · <output>선택 합계 0셀</output></p>
       ${debug ? '' : '<p>선택한 버프는 입장할 때 결제돼요.</p>'}
-    </section>` : `<p>${isStage ? stages[selected - 1]!.id : '4-3'} 클리어 후 입장할 수 있어요.</p>`;
-    show(panel(isStage ? `${stage.id} ${stage.name}` : '무한 모드 입장', `${details}${shop}
-      ${allowed ? button(isStage ? 'enter' : 'enter-endless', isStage ? '입장' : '전투 시작') : ''}
-      ${button(isStage ? 'map-point' : 'modes', isStage ? '지도로' : '모드 선택으로')}`),
+      <div class="mg-entry-actions"><output>선택 합계 0셀</output>${button(entryAction, isStage ? '입장' : '전투 시작')}</div>
+      <p class="mg-entry-status" role="status"></p>
+    </section>` : '';
+    const locked = allowed ? '' : `<p>${isStage ? stages[selected - 1]?.id ?? '이전 스테이지' : '4-3'} 클리어 후 입장할 수 있어요.</p>`;
+    show(view(isStage ? `${stage.id} ${stage.name}` : '무한 모드 입장',
+      `<div class="mg-columns"><section class="mg-section">${details}${locked}</section>${shop}</div>`,
+      button(isStage ? 'map-point' : 'modes', isStage ? '지도로' : '모드 선택')),
     isStage ? areaImage(stage.zone, 'map') : 'scenes/main-hangar');
     const entryShop = menu.querySelector<HTMLElement>('.mg-entry-shop');
     if (entryShop) {
@@ -374,6 +410,8 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
         const total = Array.from(entryShop.querySelectorAll<HTMLInputElement>('input:checked:not(:disabled)'))
           .reduce((sum, input) => sum + Number(input.dataset.price), 0);
         write(entryShop.querySelector('output')!, `선택 합계 ${total.toLocaleString()}셀`);
+        entryShop.querySelector<HTMLButtonElement>(`[data-action="${entryAction}"]`)!.disabled = total > cells;
+        write(entryShop.querySelector('.mg-entry-status')!, total > cells ? '선택한 버프를 구매하기에 셀이 부족해요.' : '');
       });
       void loadEntryBuffs(entryShop);
     }
@@ -431,6 +469,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       const { ability, ...combat } = start.combatStats;
       const skill = abilityIds[ability.code]!;
       const pet = { ...battlePets.find(candidate => candidate.speciesCode === start.pet.species.code)!, ...combat,
+        affection: start.pet.affection,
         ability: { id: skill, name: ability.name, effectValue: ability.effectValue, cooldownSec: ability.cooldownSec } };
       stats = start.upgrades;
       const seconds = start.appliedBuffs.find(buff => buff.effectConfig.type === 'INVINCIBLE')?.effectConfig.sec;
@@ -629,54 +668,68 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     const stat = (id: UpgradeId) => stats.find(row => row.scope === 'MINIGAME' && row.statCode === statCodes[id]);
     const current = stat(upgrade);
     const cost = current?.nextCellCost ?? null;
-    const effect = current?.valueBonus ?? 0;
-    const effectLabel = (bonus: number) => current?.unit === 'PERCENT' ? `+${bonus}%` : `+${bonus}${upgrade === 'amount' ? '발' : ' HP'}`;
-    show(panel('능력치 강화', `
-      <p>${icon('hud-cell')} 보유 ${cells.toLocaleString()}셀</p>
+    const definition = upgrades[upgrade];
+    show(view('능력치 강화', `
       <div class="mg-columns">
         <div class="mg-upgrade-list">${upgradeIds.map(id =>
           `<button type="button" data-upgrade="${id}" aria-pressed="${id === upgrade}">${icon(`stat-${id}`)} ${upgrades[id].name}
             <small>${stat(id)?.level ?? 0} / ${stat(id)?.maxLevel ?? 0}단계</small></button>`).join('')}</div>
-        <section><h2>${upgrades[upgrade].name}</h2><p>${effectLabel(effect)}</p>
-          <p>${!current ? '강화 정보를 불러오지 못했어요.' : cost === null ? '최대 단계' : `비용 ${cost}셀${cells < cost ? ' · 셀이 부족해요.' : ''}`}</p>
-          <button type="button" data-action="buy" ${cost === null || cells < cost ? 'disabled' : ''}>강화</button>
+        <section class="mg-section"><h2>${definition.name}</h2>
+          ${current ? `<div class="mg-meter mg-upgrade-meter" role="progressbar" aria-label="강화 단계" aria-valuemin="0"></div>
+          <dl class="mg-upgrade-compare"><div><dt>현재 효과</dt><dd>${definition.effect(current.level)}</dd></div>
+            <div><dt>다음 단계</dt><dd>${cost === null ? '최대' : definition.effect(current.level + 1)}</dd></div></dl>` : ''}
+          <button type="button" data-action="buy" ${cost === null || cells < cost ? 'disabled' : ''}>
+            ${!current ? '강화 정보 없음' : cost === null ? '최대 단계' : cells < cost ? `${cost.toLocaleString()}셀 · 셀 부족` : `${cost.toLocaleString()}셀로 강화`}
+          </button>
           <p role="status"></p></section>
-      </div>${button('main', '메인으로')}`), 'scenes/main-hangar', false, focus);
+      </div>`, '', `<span class="mg-cells">${icon('hud-cell')} 보유 ${cells.toLocaleString()}셀</span>`), 'scenes/main-hangar', false, focus);
+    if (current) syncMeter(menu.querySelector('.mg-upgrade-meter')!, current.level, current.maxLevel);
     menu.querySelector('[role="status"]')!.textContent = message;
   }
 
   function showPets(message = '', focus?: string): void {
     const owned = pets.find(pet => pet.userPetId === inspectingPet);
     if (!owned) {
-      show(panel('펫 설정', `<p>출전에 사용할 보유 펫이 없어요.</p>${button('main', '메인으로')}`));
+      show(view('펫 설정', '<p>출전에 사용할 보유 펫이 없어요.</p>'), 'scenes/main-hangar');
       return;
     }
     const ability = owned.species.ability;
+    const multiplier = petSkillCooldownMultiplier(owned.affection);
+    const cooldownStatus = multiplier === null ? '스킬 사용 불가'
+      : `재사용 대기 ${cooldownDisplay.format(ability.cooldownSec * multiplier)}초 (배율 ${percentDisplay.format(multiplier)})`;
     const skill = abilityIds[ability.code]!;
     const description = skill === 'rapid-fire'
       ? `5초 동안 자동 발사 빈도가 ${Math.round((ability.effectValue - 1) * 100)}% 증가해요.`
       : skills[skill].description;
-    show(panel('펫 설정', `
-      <div class="mg-columns mg-pet-columns">
+    const portrait = battlePets.find(pet => pet.speciesCode === owned.species.code)?.sprite;
+    const isSelected = owned.userPetId === selectedPet;
+    show(view('펫 설정', `
+      <div class="mg-columns">
         <div class="mg-pet-list">${pets.map(candidate => {
           const sprite = battlePets.find(pet => pet.speciesCode === candidate.species.code)?.sprite;
-          return `<button type="button" data-pet="${candidate.userPetId}" aria-pressed="${candidate === owned}">${sprite ? `<img src="${asset(`${sprite}-preview`)}" alt="">` : ''}</button>`;
+          return `<button type="button" data-pet="${candidate.userPetId}" aria-pressed="${candidate === owned}">
+            ${sprite ? `<img src="${asset(`${sprite}-preview`)}" alt="">` : ''}<span><strong></strong>
+            <small>${!candidate.canSortie ? '출전 불가' : candidate.userPetId === selectedPet ? '출전 펫' : `Lv. ${candidate.level}`}</small></span></button>`;
         }).join('')}</div>
-        <section><h2></h2><p>진화 ${owned.evolutionStage}단계</p>
-          <h3>출전 능력치</h3>
+        <section class="mg-section">
+          <div class="mg-pet-heading">${portrait ? `<img src="${asset(`${portrait}-preview`)}" alt="">` : ''}
+            <div><h2></h2><small>Lv. ${owned.level} · ${gradeLabels[owned.species.grade]} · 진화 ${owned.evolutionStage}단계</small></div></div>
           <div class="mg-pet-combat" aria-live="polite"><p>능력치를 불러오는 중…</p></div>
-          <p>${icon(`skill-${skill}`)} ${skills[skill].name}</p><p>${description}</p>
-          <p>재사용 대기 ${ability.cooldownSec}초 · 포만도 ${owned.hunger}/100</p>
-          <div class="mg-pet-actions"><button type="button" data-action="equip" ${owned.canSortie ? '' : 'disabled'}>출전 펫으로 선택</button>${button('gear', '장비 슬롯', 'gear-slot')}</div>
-          <p role="status"></p></section>
-      </div>${button('main', '메인으로')}`), 'scenes/main-hangar', false, focus);
-    menu.querySelector('h2')!.textContent = `${owned.nickname ?? owned.species.name} · Lv. ${owned.level} · ${owned.species.grade}`;
+          <h3>${icon(`skill-${skill}`)} ${skills[skill].name}</h3><p>${description}</p>
+          <small>${cooldownStatus} · 포만도 ${owned.hunger}/100 · 호감도 ${owned.affection}/100</small>
+          <div class="mg-pet-actions">
+            <button type="button" data-action="equip" ${owned.canSortie && !isSelected ? '' : 'disabled'}>${isSelected ? '현재 출전 펫' : '출전 펫으로 선택'}</button>
+            <ul class="mg-gear-slots" aria-label="장착 장비">${petGearSlots.map(({ label, image }) => `
+              <li><img src="/assets/equipment/equip-${image}-normal.png" alt=""><strong>${label}</strong><span>—</span></li>`).join('')}</ul>
+          </div>
+          <p class="mg-gear-status" role="status">장비 정보를 불러오는 중…</p><p class="mg-pet-status" role="status"></p>
+        </section>
+      </div>`), 'scenes/main-hangar', false, focus);
+    menu.querySelector('h2')!.textContent = owned.nickname ?? owned.species.name;
     for (const candidate of pets) {
-      const label = candidate.nickname ?? candidate.species.name;
-      menu.querySelector(`[data-pet="${candidate.userPetId}"]`)!.append(
-        `${label}${candidate.userPetId === selectedPet ? ' · 출전 펫' : ''}${candidate.canSortie ? '' : ' · 출전 불가'}`);
+      menu.querySelector(`[data-pet="${candidate.userPetId}"] strong`)!.textContent = candidate.nickname ?? candidate.species.name;
     }
-    menu.querySelector('[role="status"]')!.textContent = message;
+    menu.querySelector('.mg-pet-status')!.textContent = message;
     const combatPanel = menu.querySelector('.mg-pet-combat')!;
     void api.petCombatStats(owned.userPetId).then(combat => {
       if (!combatPanel.isConnected) return;
@@ -684,50 +737,43 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       combatPanel.innerHTML = `<dl>
         <div><dt>1발 피해</dt><dd>${damageDisplay.format(damage)}</dd></div>
         <div><dt>최대 HP</dt><dd>${maxHp}</dd></div>
-        <div><dt>이동 속도</dt><dd>${speedDisplay.format(moveSpeedScale)}</dd></div>
-        <div><dt>탄속</dt><dd>${speedDisplay.format(bulletSpeedScale)}</dd></div>
+        <div><dt>이동 속도</dt><dd>${percentDisplay.format(moveSpeedScale)}</dd></div>
+        <div><dt>탄속</dt><dd>${percentDisplay.format(bulletSpeedScale)}</dd></div>
       </dl>`;
     }).catch(() => {
       if (combatPanel.isConnected) combatPanel.textContent = '능력치를 불러오지 못했어요. 펫을 다시 선택해 주세요.';
     });
-  }
-
-  async function showGear(): Promise<void> {
-    const owned = pets.find(pet => pet.userPetId === inspectingPet);
-    if (!owned) { showPets(); return; }
-    show(panel('펫 장비', `
-      <p class="mg-gear-pet"></p>
-      <ul class="mg-gear-slots">${petGearSlots.map(({ slotNo, label }) => `
-        <li data-slot-no="${slotNo}">${icon('gear-default')}<h2>${label}</h2><p>—</p></li>`).join('')}</ul>
-      <p role="status">장비 정보를 불러오는 중…</p>
-      ${button('back-gear', '돌아가기')}`), 'scenes/main-hangar');
-    menu.querySelector('.mg-gear-pet')!.textContent = owned.nickname ?? owned.species.name;
-    const slots = menu.querySelectorAll('.mg-gear-slots li p');
-    const status = menu.querySelector('[role="status"]')!;
-    try {
-      const detail = await api.petDetail(owned.userPetId);
-      if (!status.isConnected) return;
-      petGearLabels(detail).forEach((label, index) => { slots[index]!.textContent = label; });
-      status.textContent = '';
-    } catch (error) {
-      if (!status.isConnected) return;
-      status.textContent = error instanceof Error && 'status' in error && error.status === 501
+    const slots = menu.querySelectorAll('.mg-gear-slots li');
+    const gearStatus = menu.querySelector('.mg-gear-status')!;
+    void api.petDetail(owned.userPetId).then(detail => {
+      if (!gearStatus.isConnected) return;
+      petGearByPart(detail).forEach((equipment, index) => {
+        const slot = slots[index]!;
+        slot.toggleAttribute('data-equipped', equipment !== null);
+        slot.querySelector('span')!.textContent = equipment
+          ? `${equipment.name === petGearSlots[index]!.label ? '장착' : equipment.name} · ${gradeLabels[equipment.grade]}`
+          : '미장착';
+        if (equipment?.imageUrl) slot.querySelector('img')!.src = equipment.imageUrl;
+      });
+      gearStatus.textContent = '';
+    }).catch(error => {
+      if (!gearStatus.isConnected) return;
+      gearStatus.textContent = error instanceof Error && 'status' in error && error.status === 501
         ? '장비 장착 기능은 준비 중이에요.'
         : '장비 정보를 불러오지 못했어요.';
-    }
+    });
   }
 
   async function showRank(): Promise<void> {
-    show(panel('이번 주 무한 모드 순위', '<p role="status">순위를 불러오는 중…</p>'));
+    show(view('주간 랭킹', '<p role="status">순위를 불러오는 중…</p>'), 'scenes/main-hangar');
+    const loadingView = menu.firstElementChild!;
     try {
       const { weekStart, myRank, entries: rows } = await api.ranking();
-      if (disposed) return;
-      show(panel('이번 주 무한 모드 순위', `
-        <p>${formatRankingWeek(weekStart)}</p>
-        <p>${myRank ? `내 순위 ${myRank.rank}위 · ${myRank.bestScore.toLocaleString()}점` : '내 기록 없음'}</p>
-        ${rows.length ? '<table class="mg-ranking"><thead><tr><th>순위</th><th>닉네임</th><th>점수</th></tr></thead><tbody></tbody></table>'
-          : '<p>이번 주 플레이 기록이 없어요.</p>'}
-        ${button('main', '메인으로')}`), 'scenes/main-hangar');
+      if (!loadingView.isConnected) return;
+      show(view('주간 랭킹', `
+        <div class="mg-rank-summary"><strong>내 순위</strong><strong>${myRank ? `${myRank.rank}위 · ${myRank.bestScore.toLocaleString()}점` : '기록 없음'}</strong></div>
+        ${rows.length ? '<table class="mg-ranking" aria-label="이번 주 무한 모드 순위"><thead><tr><th scope="col">순위</th><th scope="col">닉네임</th><th scope="col">최고 점수</th></tr></thead><tbody></tbody></table>'
+          : '<p>이번 주 플레이 기록이 없어요.</p>'}`, '', `<small>${formatRankingWeek(weekStart)}</small>`), 'scenes/main-hangar');
       const tbody = menu.querySelector('tbody');
       rows.forEach(row => {
         const tr = document.createElement('tr');
@@ -739,7 +785,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
         tbody?.append(tr);
       });
     } catch (error) {
-      if (!disposed) fail('순위를 불러오지 못했어요.', error, 'rank', 'main');
+      if (loadingView.isConnected) fail('순위를 불러오지 못했어요.', error, 'rank', 'main');
     }
   }
 
@@ -779,6 +825,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       case 'settings': settings.showModal(); break;
       case 'skill': game.activatePetSkill(); canvas.focus(); break;
       case 'skip-boss': if (debug && game.canSkipToBoss) { game.skipToBoss(); canvas.focus(); } break;
+      case 'pause': game.pause(); pause.querySelector<HTMLButtonElement>('[data-action="resume"]')!.focus(); break;
       case 'resume': game.resume(); canvas.focus(); break;
       case 'abort': game.abort(); break;
       case 'save-result': void saveResult(); showResult(); break;
@@ -809,11 +856,9 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
       case 'pets': inspectingPet = selectedPet; showPets(); break;
       case 'equip': {
         selectedPet = inspectingPet;
-        showPets('출전 펫을 선택했어요.', '[data-action="equip"]');
+        showPets('출전 펫을 선택했어요.', `[data-pet="${inspectingPet}"]`);
         break;
       }
-      case 'gear': void showGear(); break;
-      case 'back-gear': showPets('', '[data-action="gear"]'); break;
       case 'rank': showRank(); break;
     }
   });
@@ -855,9 +900,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
   root.inert = true;
   document.body.append(overlay);
   document.body.classList.add('in-game');
-  window.addEventListener('resize', resize);
   window.addEventListener('keydown', onDialogueKeyDown);
-  resize();
   syncAudioPause();
   audio.setMusic('lobby');
   audio.unlock();
@@ -869,7 +912,6 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     if (runId !== null && !result) void api.abort(runId).catch(console.error);
     cancelAnimationFrame(portraitFrame);
     window.clearTimeout(endingTimer);
-    window.removeEventListener('resize', resize);
     window.removeEventListener('keydown', onDialogueKeyDown);
     document.removeEventListener('visibilitychange', syncAudioPause);
     game.stop();

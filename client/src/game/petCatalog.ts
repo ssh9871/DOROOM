@@ -1,6 +1,7 @@
 import { petDamageBonus, type Levels, type SkillId } from './progress.ts';
 import { PLAYER, PLAYER_BULLET } from './config.ts';
 import type { CombatStats, Grade } from '../../../shared/types.ts';
+import { clamp } from './utils.ts';
 
 export type BattlePet = {
   id: string;
@@ -13,6 +14,7 @@ export type BattlePet = {
   maxHp: number;
   moveSpeed: number;
   bulletSpeed: number;
+  affection?: number;
   ability: { id: SkillId; name: string; effectValue: number; cooldownSec: number };
 };
 
@@ -31,6 +33,13 @@ export const battlePets: readonly BattlePet[] = [
     attack: 15, maxHp: 150, moveSpeed: 100, bulletSpeed: 100,
     ability: { id: 'clear', name: '맵 전체 탄막 제거', effectValue: 0, cooldownSec: 30 } },
 ];
+
+export function petSkillCooldownMultiplier(affection?: number): number | null {
+  if (affection === undefined) return 1;
+  if (affection === 0) return null;
+  const progress = (clamp(affection, 5, 100) - 5) / 95;
+  return 2 - 1.2 * progress;
+}
 
 // DB combat stats use a different scale from the Canvas combat loop.
 export function battlePetStats(

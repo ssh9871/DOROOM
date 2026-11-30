@@ -14,7 +14,7 @@ const { EnemyBullet, PlayerBullet } = await import('./Bullet.ts');
 const { createPetState } = await import('../pets/pets.ts');
 const { baseLevels, scoreRun, weekStart, weeklyRanking } = await import('./progress.ts');
 const { battlePets, battlePetStats } = await import('./petCatalog.ts');
-const { petGearLabels, petGearSlots } = await import('../ui/petGear.ts');
+const { petGearByPart, petGearSlots } = await import('../ui/petGear.ts');
 const { canEnterEndless, canEnterStage, endlessStages, stages } = await import('./stages.ts');
 const { WORLD } = await import('./config.ts');
 const { ENDLESS, endlessDifficulty, endlessStageIndex, endlessStagePool, totalZoneBonus, zoneBonus } = await import('./endless.ts');
@@ -527,6 +527,18 @@ for (const [index, pet] of battlePets.entries()) {
   game.step(dt);
   near(game.playerBullets[0].damage, [1, 1, 1.2, 1.5][index]);
 }
+const shieldPet = battlePets.find(pet => pet.ability.id === 'shield');
+start({ pet: { ...shieldPet, affection: 0 } });
+assert.equal(game.pet.skillLocked, true);
+assert.equal(game.activatePetSkill(), false);
+assert.equal(game.pet.effectRemaining, 0);
+assert.equal(game.pet.cooldownRemaining, 0);
+for (const [affection, cooldown] of [[1, 50], [4, 50], [5, 50], [50, 680 / 19], [100, 20]]) {
+  start({ pet: { ...shieldPet, affection } });
+  assert.equal(game.pet.skillLocked, false);
+  assert.equal(game.activatePetSkill(), true);
+  near(game.pet.cooldownRemaining, cooldown);
+}
 const upgradedPet = { ...battlePets[1], attack: 14, maxHp: 130, moveSpeed: 120, bulletSpeed: 115 };
 const upgradedLevels = { ...baseLevels, damage: 2, 'max-hp': 3 };
 const preview = battlePetStats(upgradedPet, upgradedLevels);
@@ -539,10 +551,10 @@ assert.equal(game.player.maxHp, preview.maxHp);
 assert.equal(preview.moveSpeedScale, 1.2);
 assert.equal(preview.bulletSpeedScale, 1.15);
 assert.deepEqual(petGearSlots.map(slot => slot.label), ['모자', '목걸이', '신발']);
-assert.deepEqual(petGearLabels({ equipSlotCount: 2, equipments: [
-  { slotNo: 2, equipment: { name: '운동화' } },
-  { slotNo: 1, equipment: null },
-] }), ['미장착', '잠김', '운동화']);
+assert.deepEqual(petGearByPart({ equipments: [
+  { slotNo: 1, equipment: { name: '운동화', slotType: 'FEET' } },
+  { slotNo: 2, equipment: { name: '목걸이', slotType: 'ACCESSORY' } },
+] }).map(equipment => equipment?.name ?? null), [null, '목걸이', '운동화']);
 
 start();
 const elite = new Enemy('elite', 'patrol', 240, ['square']);
@@ -648,6 +660,11 @@ assert.equal(game.pet.cooldownRemaining, 0);
 key('KeyE');
 frame(performance.now() + 96);
 assert.ok(game.pet.cooldownRemaining > 0);
+start({ pet: { ...shieldPet, affection: 0 } });
+key('KeyE');
+frame(performance.now() + 112);
+assert.equal(game.pet.cooldownRemaining, 0);
+assert.equal(game.pet.effectRemaining, 0);
 document.hidden = true;
 document.dispatchEvent(new Event('visibilitychange'));
 assert.equal(game.state, 'paused');
