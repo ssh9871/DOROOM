@@ -11,9 +11,21 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { loadModel } from './model';
-import { nearShop, shopPosition, nearPortal, portalPosition, stepFollowing, stepMotion, type Motion } from './movement';
-import type { Pet } from '../pets/pets';
+import { buildPetRoom } from './petRoomDecor';
+import { airborne, blocked, flatWorld, nearShop, petRadius, nearPortal, portalPosition, roomLimit, stepFollowing, stepMotion, type Motion } from './movement';
+import { petRoomLayout } from './petRoomMap';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
+import { loadPicturePet, type Companion } from './petPicture';
+import { createPetGait, type PetGait } from './petGait';
+import type { YardPet } from './petYard';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
+
+/** 마이룸에서 따라다니는 펫. 3D 모델(modelPath)이 있으면 그걸, 없으면 그림(imageUrl)을 세워서 보여준다. */
+export type RoomPet = { id?: string; name: string; modelPath?: string | null; imageUrl?: string | null; height?: number };   // id: userPetId, height: 모델 전체 높이 (기본 .75)
+
 
 export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, loading: HTMLElement, options: {
   petRoom: boolean;
@@ -26,6 +38,10 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   if (!Engine.isSupported()) throw new Error('WebGL is not supported');
   const engine = new Engine(canvas, true, { stencil: true });
   const scene = new Scene(engine);
+  const layout = options.petRoom ? petRoomLayout : { limit: roomLimit, portal: portalPosition, shop: portalPosition, world: flatWorld };
+  const { world } = layout;
+  const portalY = 1.6 + world.height(layout.portal.x, layout.portal.z);
+  let cameraGround = 0;
   scene.clearColor = new Color4(.19, .15, .11, 1);
   const camera = new FreeCamera('room-camera', new Vector3(0, 8.7, -12), scene);
   camera.minZ = .1;
@@ -94,7 +110,7 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   const portal = MeshBuilder.CreateTorus('pet-room-portal', { diameter: 3, thickness: .07, tessellation: 96 }, scene);
   portal.rotation.x = Math.PI / 2;
   portal.scaling.x = .7;
-  portal.position.set(portalPosition.x, 1.6, portalPosition.z);
+  portal.position.set(layout.portal.x, portalY, layout.portal.z);
   portal.material = portalMaterial;
   const glow = new GlowLayer('portal-glow', scene, { blurKernelSize: 32 });
   glow.intensity = .85;
@@ -105,45 +121,11 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   innerMaterial.alpha = .28;
   innerMaterial.backFaceCulling = false;
   const inner = MeshBuilder.CreateDisc('portal-inner', { radius: 1.46, tessellation: 96 }, scene);
-  inner.position.set(portalPosition.x, 1.6, portalPosition.z + .03);
+  inner.position.set(layout.portal.x, portalY, layout.portal.z + .03);
   inner.scaling.x = .7;
   inner.material = innerMaterial;
 
-  if (options.petRoom) {
-    const shopWood = new StandardMaterial('shop-wood', scene);
-    shopWood.diffuseColor = Color3.FromHexString('#D6A466');
-    const shopRoof = new StandardMaterial('shop-roof', scene);
-    shopRoof.diffuseColor = Color3.FromHexString('#62B8AD');
-    for (const [name, width, height, depth, x, y, z, material] of [
-      ['counter', 2.8, 1.1, 1.2, 0, .55, .4, shopWood],
-      ['awning', 3.2, .22, 1.8, 0, 2.65, .4, shopRoof],
-      ['left-post', .12, 2.5, .12, -1.3, 1.25, 1, shopWood],
-      ['right-post', .12, 2.5, .12, 1.3, 1.25, 1, shopWood],
-    ] as const) {
-      const mesh = MeshBuilder.CreateBox(`shop-${name}`, { width, height, depth }, scene);
-      mesh.position.set(shopPosition.x + x, y, shopPosition.z + z);
-      mesh.material = material;
-      shadows.addShadowCaster(mesh);
-    }
-    const sign = new DynamicTexture('shop-sign', { width: 512, height: 256 }, scene, false);
-    const context = sign.getContext() as CanvasRenderingContext2D;
-    context.fillStyle = '#183C3A';
-    context.fillRect(0, 0, 512, 256);
-    context.fillStyle = '#FFE2A0';
-    context.beginPath(); context.ellipse(256, 112, 38, 29, 0, 0, Math.PI * 2); context.fill();
-    for (const [x, y] of [[206, 74], [238, 52], [275, 52], [306, 74]]) {
-      context.beginPath(); context.ellipse(x, y, 13, 19, 0, 0, Math.PI * 2); context.fill();
-    }
-    context.font = 'bold 40px sans-serif'; context.textAlign = 'center';
-    context.fillText('PET SHOP', 256, 212); sign.update();
-    const signMaterial = new StandardMaterial('shop-sign', scene);
-    signMaterial.diffuseTexture = sign;
-    signMaterial.emissiveColor = new Color3(.3, .3, .3);
-    signMaterial.backFaceCulling = false;
-    const board = MeshBuilder.CreatePlane('shop-sign', { width: 2.1, height: 1.05 }, scene);
-    board.position.set(shopPosition.x, 2.12, shopPosition.z - .24);
-    board.material = signMaterial;
-  }
+  const petRoom = options.petRoom ? buildPetRoom(scene, shadows, glow) : undefined;
 
   const keys = new Set<string>();
   const motion: Motion = { x: 0, y: 0, z: 0, velocityY: 0 };
@@ -151,28 +133,37 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   let disposed = false;
   let paused = false;
   let petVersion = 0;
-  let companion: Awaited<ReturnType<typeof loadModel>> | undefined;
+  let companion: Companion | undefined;
   let companionAnimation = '';
+  let companionGait: PetGait | null = null;   // 다리 부품을 코드로 움직이는 생성 모델 펫 (창규)
   let actor: Awaited<ReturnType<typeof loadModel>> | undefined;
   let animation = '';
   const resetKeys = () => { keys.clear(); jumpRequested = false; };
-  const clearPet = (model: Awaited<ReturnType<typeof loadModel>>) => {
+  const clearPet = (model: Companion) => {
     model.container.meshes.forEach(mesh => shadows.removeShadowCaster(mesh));
     model.container.dispose();
     model.actor.dispose();
   };
-  const setPet = async (pet: Pet | null) => {
+  const setPet = async (pet: RoomPet | null) => {
     const version = ++petVersion;
     if (companion) { clearPet(companion); companion = undefined; }
+    companionGait = null;
     companionAnimation = '';
     if (disposed) return;
+    petRoom?.syncYardPets(pet);
     options.onPetStatus(pet ? '펫을 불러오고 있어요.' : '');
     if (!pet) return;
     try {
-      const model = await loadModel(scene, pet.modelPath, .75);
+      const model: Companion = pet.modelPath ? await loadModel(scene, pet.modelPath, pet.height ?? .75)
+        : pet.imageUrl ? loadPicturePet(scene, pet.imageUrl, 1.2)
+        : (() => { throw new Error('펫 모델·그림 없음'); })();
       if (disposed || version !== petVersion) { clearPet(model); return; }
       companion = model;
-      model.actor.position.set(motion.x > 7.3 ? motion.x - 1.4 : motion.x + 1.4, 0, motion.z);
+      // 걷기 애니메이션이 없는 3D 모델은 다리 부품을 직접 움직인다 (다리가 없으면 null → 통통 튀기)
+      companionGait = model.container.animationGroups.length || !pet.modelPath ? null : createPetGait(model.container.meshes, model.actor);
+      const sideX = motion.x + 1.4;
+      const spawnX = Math.abs(sideX) <= layout.limit && !blocked(world, sideX, motion.z, petRadius) ? sideX : motion.x;
+      model.actor.position.set(spawnX, world.height(spawnX, motion.z), motion.z);
       model.container.meshes.forEach(mesh => shadows.addShadowCaster(mesh));
       options.onPetStatus('');
     } catch (error) {
@@ -183,13 +174,13 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   };
   const keyDown = (event: KeyboardEvent) => {
     if (paused || document.activeElement !== canvas || !actor || !loading.hidden) return;
-    if (event.code === 'KeyE' && !event.repeat && options.petRoom && nearShop(motion)) {
+    if (event.code === 'KeyE' && !event.repeat && options.petRoom && nearShop(motion, layout.shop, world)) {
       event.preventDefault();
       resetKeys();
       options.onShop();
       return;
     }
-    if (event.code === 'KeyE' && !event.repeat && nearPortal(motion)) {
+    if (event.code === 'KeyE' && !event.repeat && nearPortal(motion, layout.portal, world)) {
       event.preventDefault();
       paused = true;
       resetKeys();
@@ -246,26 +237,35 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
     if (actor && loading.hidden) {
       const x = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
       const z = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
-      stepMotion(motion, x, z, jumpRequested, seconds);
+      stepMotion(motion, x, z, jumpRequested, seconds, layout.limit, world);
       jumpRequested = false;
       actor.actor.position.set(motion.x, motion.y, motion.z);
       if (x || z) actor.actor.rotation.y = Math.atan2(x, z);
-      const next = motion.y > 0 ? 'Jump' : x || z ? 'Run' : 'Idle';
+      const next = airborne(motion, world) ? 'Jump' : x || z ? 'Run' : 'Idle';   // 테라스 위에서도 바닥 기준으로 판단
       if (next !== animation) {
         actor.container.animationGroups.forEach(group => group.stop());
         const group = actor.container.animationGroups.find(group => group.name.endsWith(`|${next}`));
         group?.start(next !== 'Jump');
         animation = next;
       }
-      cameraTarget.set(motion.x, 1, motion.z);
-      camera.position.set(motion.x, 8.7, motion.z - 12);
+      // 카메라는 점프가 아니라 지형 높이를 부드럽게 따라갑니다.
+      cameraGround += (world.height(motion.x, motion.z) - cameraGround) * Math.min(1, seconds * 4);
+      cameraTarget.set(motion.x, 1 + cameraGround, motion.z);
+      camera.position.set(motion.x, 8.7 + cameraGround, motion.z - 12);
       camera.setTarget(cameraTarget);
-      options.portalHint.hidden = paused || !nearPortal(motion);
-      options.shopHint.hidden = paused || !options.petRoom || !nearShop(motion);
+      options.portalHint.hidden = paused || !nearPortal(motion, layout.portal, world);
+      options.shopHint.hidden = paused || !options.petRoom || !nearShop(motion, layout.shop, world);
       if (companion && !paused) {
         const position = companion.actor.position;
-        const moving = stepFollowing(position, motion, seconds);
+        // 장애물에 막혀 너무 멀어지면 플레이어 곁으로 바로 옵니다.
+        if (Math.hypot(motion.x - position.x, motion.z - position.z) > 9) position.set(motion.x, 0, motion.z);
+        const moving = stepFollowing(position, motion, seconds, layout.limit, world);
+        position.y = world.height(position.x, position.z);
+        // 걷기 동작이 없는 모델: 다리가 있으면 다리를 번갈아 움직이고, 다리가 없는 모델·그림 펫은 걸을 때 통통 튀게 한다
+        if (companionGait) companionGait.update(moving, seconds);
+        else if (moving && !companion.container.animationGroups.length) position.y += Math.abs(Math.sin(performance.now() / 1000 * 11)) * .08;
         if (moving) companion.actor.rotation.y = Math.atan2(motion.x - position.x, motion.z - position.z);
+        if (moving) companion.face?.(motion.x - position.x);
         const nextPetAnimation = moving ? 'Walk' : 'Idle';
         if (nextPetAnimation !== companionAnimation) {
           companion.container.animationGroups.forEach(group => group.stop());
@@ -299,7 +299,9 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   };
   return {
     dispose,
-    setPet: (pet: Pet | null) => { void setPet(pet); },
+    setPet: (pet: RoomPet | null) => { void setPet(pet); },
+    // 펫 정원 마당에서 돌아다닐 보유 펫 전체 (장착 펫은 마당에서 빠지고 플레이어를 따라다님)
+    setYardPets: (pets: YardPet[]) => { petRoom?.setYardPets(pets); },
     setPaused(value: boolean) {
       paused = value;
       resetKeys();

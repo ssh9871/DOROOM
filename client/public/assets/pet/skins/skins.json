@@ -1,0 +1,198 @@
+{
+ "version": 1,
+ "note": "펫 스킨 24종 (종마다 1개). modelHeight = 스킨 장식이 붙어도 몸통이 기본 펫과 같은 크기로 보이게 맞춘 전체 높이",
+ "skins": [
+  {
+   "code": "dog-shiba",
+   "species": "dog",
+   "name": "블랙탄 시바견",
+   "model": "/assets/pet/skins/pet-dog.glb",
+   "image": "/assets/pets/skins/pet-dog.png",
+   "modelHeight": 0.8
+  },
+  {
+   "code": "cat-ragdoll",
+   "species": "cat",
+   "name": "랙돌",
+   "model": "/assets/pet/skins/pet-cat.glb",
+   "image": "/assets/pets/skins/pet-cat.png",
+   "modelHeight": 0.73
+  },
+  {
+   "code": "lion-silver",
+   "species": "lion",
+   "name": "은빛 갈기 백사자",
+   "model": "/assets/pet/skins/pet-lion.glb",
+   "image": "/assets/pets/skins/pet-lion.png",
+   "modelHeight": 0.91
+  },
+  {
+   "code": "elephant-india",
+   "species": "elephant",
+   "name": "인도 장식 코끼리",
+   "model": "/assets/pet/skins/pet-elephant.glb",
+   "image": "/assets/pets/skins/pet-elephant.png",
+   "modelHeight": 0.69
+  },
+  {
+   "code": "monkey-king",
+   "species": "monkey",
+   "name": "손오공",
+   "model": "/assets/pet/skins/pet-monkey.glb",
+   "image": "/assets/pets/skins/pet-monkey.png",
+   "modelHeight": 0.98
+  },
+  {
+   "code": "crab-merchant",
+   "species": "crab",
+   "name": "상인 게",
+   "model": "/assets/pet/skins/pet-crab.glb",
+   "image": "/assets/pets/skins/pet-crab.png",
+   "modelHeight": 0.67
+  },
+  {
+   "code": "penguin-aviator",
+   "species": "penguin",
+   "name": "비행사 펭귄",
+   "model": "/assets/pet/skins/pet-penguin.glb",
+   "image": "/assets/pets/skins/pet-penguin.png",
+   "modelHeight": 0.82
+  },
+  {
+   "code": "chick-flame",
+   "species": "chick",
+   "name": "불꽃 병아리",
+   "model": "/assets/pet/skins/pet-chick.glb",
+   "image": "/assets/pets/skins/pet-chick.png",
+   "modelHeight": 1.06
+  },
+  {
+   "code": "bee-queen",
+   "species": "bee",
+   "name": "여왕벌",
+   "model": "/assets/pet/skins/pet-bee.glb",
+   "image": "/assets/pets/skins/pet-bee.png",
+   "modelHeight": 1.07
+  },
+  {
+   "code": "tiger-white",
+   "species": "tiger",
+   "name": "백호",
+   "model": "/assets/pet/skins/pet-tiger.glb",
+   "image": "/assets/pets/skins/pet-tiger.png",
+   "modelHeight": 0.87
+  },
+  {
+   "code": "giraffe-explorer",
+   "species": "giraffe",
+   "name": "탐험가 기린",
+   "model": "/assets/pet/skins/pet-giraffe.glb",
+   "image": "/assets/pets/skins/pet-giraffe.png",
+   "modelHeight": 0.95
+  },
+  {
+   "code": "parrot-tropical",
+   "species": "parrot",
+   "name": "열대 앵무새",
+   "model": "/assets/pet/skins/pet-parrot.glb",
+   "image": "/assets/pets/skins/pet-parrot.png",
+   "modelHeight": 0.8
+  },
+  {
+   "code": "boar-fire",
+   "species": "boar",
+   "name": "파이어 보어",
+   "model": "/assets/pet/skins/pet-boar.glb",
+   "image": "/assets/pets/skins/pet-boar.png",
+   "modelHeight": 0.89
+  },
+  {
+   "code": "pig-pigsy",
+   "species": "pig",
+   "name": "저팔계",
+   "model": "/assets/pet/skins/pet-pig.glb",
+   "image": "/assets/pets/skins/pet-pig.png",
+   "modelHeight": 0.77
+  },
+  {
+   "code": "cow-crystal",
+   "species": "cow",
+   "name": "수정 황소",
+   "model": "/assets/pet/skins/pet-cow.glb",
+   "image": "/assets/pets/skins/pet-cow.png",
+   "modelHeight": 0.9
+  },
+  {
+   "code": "rabbit-snow",
+   "species": "rabbit",
+   "name": "눈토끼",
+   "model": "/assets/pet/skins/pet-rabbit.glb",
+   "image": "/assets/pets/skins/pet-rabbit.png",
+   "modelHeight": 1.01
+  },
+  {
+   "code": "polarbear-moon",
+   "species": "polarbear",
+   "name": "반달가슴곰",
+   "model": "/assets/pet/skins/pet-polarbear.glb",
+   "image": "/assets/pets/skins/pet-polarbear.png",
+   "modelHeight": 0.76
+  },
+  {
+   "code": "deer-rudolph",
+   "species": "deer",
+   "name": "루돌프",
+   "model": "/assets/pet/skins/pet-deer.glb",
+   "image": "/assets/pets/skins/pet-deer.png",
+   "modelHeight": 0.91
+  },
+  {
+   "code": "koala-sleepy",
+   "species": "koala",
+   "name": "잠꾸러기 코알라",
+   "model": "/assets/pet/skins/pet-koala.glb",
+   "image": "/assets/pets/skins/pet-koala.png",
+   "modelHeight": 0.89
+  },
+  {
+   "code": "beaver-pink",
+   "species": "beaver",
+   "name": "분홍 비버",
+   "model": "/assets/pet/skins/pet-beaver.glb",
+   "image": "/assets/pets/skins/pet-beaver.png",
+   "modelHeight": 0.8
+  },
+  {
+   "code": "fish-bluetang",
+   "species": "fish",
+   "name": "블루탱",
+   "model": "/assets/pet/skins/pet-fish.glb",
+   "image": "/assets/pets/skins/pet-fish.png",
+   "modelHeight": 0.73
+  },
+  {
+   "code": "caterpillar-yellow",
+   "species": "caterpillar",
+   "name": "노란 애벌레",
+   "model": "/assets/pet/skins/pet-caterpillar.glb",
+   "image": "/assets/pets/skins/pet-caterpillar.png",
+   "modelHeight": 0.89
+  },
+  {
+   "code": "panda-martial",
+   "species": "panda",
+   "name": "삿갓 무술가 판다",
+   "model": "/assets/pet/skins/pet-panda.glb",
+   "image": "/assets/pets/skins/pet-panda.png",
+   "modelHeight": 0.84
+  },
+  {
+   "code": "gumiho-dark",
+   "species": "gumiho",
+   "name": "어둠 구미호",
+   "model": "/assets/pet/skins/pet-gumiho.glb",
+   "image": "/assets/pets/skins/pet-gumiho.png",
+   "modelHeight": 1.1
+  }
+ ]
+}

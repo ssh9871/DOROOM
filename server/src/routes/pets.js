@@ -10,6 +10,7 @@ import { pool, withTransaction } from '../db/pool.js';
 import { getPetCombatStats, listPets, setRepresentative } from '../services/petService.js';
 import { getPetDetail, equipToPet, unequipFromPet, listPetGear } from '../services/petEquipmentService.js';
 import { feedPet, patPet, usePotion, evolvePet } from '../services/petCareService.js';
+import { setPetSkin } from '../services/skinService.js';
 // import { addCell } from '../services/cellService.js';
 // import { addItem, useItem, addEquipment, useEquipment, getInventory } from '../services/inventoryService.js';
 
@@ -53,20 +54,27 @@ router.patch('/:userPetId', wrap(async (req, res) => {
   if (typeof isRepresentative !== 'boolean') throw new AppError('VALIDATION', 'isRepresentative(true/false)가 필요합니다');
   ok(res, await withTransaction(client => setRepresentative(client, req.userId, userPetId, isRepresentative)));
 }));
-// 돌보기·성장: {itemId} → {pet, used} / → Pet / {itemId} → Pet / → Pet
+// 돌보기·성장: {itemId, quantity?} → {pet, used, quantity} / → Pet / {itemId, quantity?} → Pet / → Pet  (quantity 생략 = 1개)
 router.post('/:userPetId/feed', wrap(async (req, res) => {
-  ok(res, await withTransaction(client => feedPet(client, req.userId, petIdOf(req), Number(req.body?.itemId))));
+  ok(res, await withTransaction(client => feedPet(client, req.userId, petIdOf(req), Number(req.body?.itemId), req.body?.quantity)));
 }));
 router.post('/:userPetId/pat', wrap(async (req, res) => {
   ok(res, await withTransaction(client => patPet(client, req.userId, petIdOf(req))));
 }));
 router.post('/:userPetId/use-potion', wrap(async (req, res) => {
-  ok(res, await withTransaction(client => usePotion(client, req.userId, petIdOf(req), Number(req.body?.itemId))));
+  ok(res, await withTransaction(client => usePotion(client, req.userId, petIdOf(req), Number(req.body?.itemId), req.body?.quantity)));
 }));
 router.post('/:userPetId/evolve', wrap(async (req, res) => {
   ok(res, await withTransaction(client => evolvePet(client, req.userId, petIdOf(req))));
 }));
 router.post('/transfer-exp', todo);
+// PUT /pets/:userPetId/skin {skinId | null} → Pet   산 스킨 끼기·벗기 (창규)
+router.put('/:userPetId/skin', wrap(async (req, res) => {
+  const raw = req.body?.skinId;
+  const skinId = raw === null || raw === undefined ? null : Number(raw);
+  if (skinId !== null && !Number.isInteger(skinId)) throw new AppError('VALIDATION', 'skinId 는 숫자 또는 null');
+  ok(res, await withTransaction(client => setPetSkin(client, req.userId, Number(req.params.userPetId), skinId)));
+}));
 // 장비 장착·해제 (창규). 칸 종류 자유, 같은 종류 중복 금지, 끼우면 가방에서 1개 빠짐 → PetDetail
 router.put('/:userPetId/equipments/:slotNo', wrap(async (req, res) => {
   const equipmentId = Number(req.body?.equipmentId);

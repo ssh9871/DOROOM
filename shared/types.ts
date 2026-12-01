@@ -32,10 +32,25 @@ export interface PetSpecies {
   speciesId: number; name: string; grade: Grade; ability: Ability; modelUrl: string | null;
   code?: string; imageUrl?: string | null;   // 도감·뽑기 그림 (/assets/pets/pet-{code}.png)
 }
+/** 펫이 끼고 있는 스킨 (모델·그림·전체 높이) */
+export interface PetSkinLook {
+  skinId: number; code: string; name: string;
+  modelUrl: string | null; imageUrl: string | null; modelHeight: number | null;
+}
 export interface Pet {
   userPetId: number; species: PetSpecies; nickname: string | null;
   level: number; exp: number; expToNext: number; evolutionStage: number;
   hunger: number; affection: number; isRepresentative: boolean; canSortie: boolean;
+  pattedToday?: boolean;       // 오늘 쓰다듬었는지 (쓰다듬기는 펫마다 하루 1번)
+  skin?: PetSkinLook | null;   // 끼고 있는 스킨 (null = 기본 모습)
+}
+/** GET /skins: 스킨 상점 목록 */
+export interface PetSkin extends PetSkinLook {
+  priceCell: number;
+  species: { speciesId: number; code: string; name: string; grade: Grade };
+  owned: boolean;              // 샀는지
+  userPetId: number | null;    // 그 종의 내 펫 (null = 아직 못 만난 펫 → 살 수 없음)
+  equipped: boolean;           // 그 펫이 지금 끼고 있는지
 }
 export interface CombatStats {
   attack: number; maxHp: number; moveSpeed: number; bulletSpeed: number;
