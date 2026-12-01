@@ -3,7 +3,7 @@
 import { AppError } from '../utils/errors.js';
 import { addCell } from './cellService.js';
 import { useItem, itemDto } from './inventoryService.js';
-import { addPetExp, getPet } from './petService.js';
+import { addPetExp, getPet, TODAY_START_KST } from './petService.js';
 
 const PAT_AFFECTION = 5;   // 쓰다듬기 한 번에 오르는 호감도 [가정]
 const INTERACTION_OF = { FOOD: 'FEED', SNACK: 'FEED', TOY: 'PLAY' };
@@ -65,6 +65,10 @@ export async function feedPet(client, userId, userPetId, itemId, quantity) {
 export async function patPet(client, userId, userPetId) {
   const pet = await lockPet(client, userId, userPetId);
   if (pet.affection >= 100) throw new AppError('VALIDATION', '호감도가 이미 가득 차 있어요');
+  const { rows: patted } = await client.query(
+    `SELECT 1 FROM pet_interaction_log WHERE user_pet_id = $1 AND interaction_type = 'PET' AND created_at >= ${TODAY_START_KST} LIMIT 1`,
+    [userPetId]);
+  if (patted.length) throw new AppError('VALIDATION', '오늘은 이미 쓰다듬었어요. 내일 다시 쓰다듬어 주세요');
   await client.query(
     'UPDATE user_pet SET affection = LEAST(100, affection + $2), last_interacted_at = now() WHERE user_pet_id = $1',
     [userPetId, PAT_AFFECTION]);

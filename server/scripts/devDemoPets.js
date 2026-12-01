@@ -20,7 +20,7 @@ await withTransaction(async (client) => {
         WHERE p.species_id = s.species_id AND p.user_id = $1 AND (s.code IS NULL OR NOT (s.code = ANY($2)))`, [u.user_id, DEMO]);
     for (const s of species) {
       await client.query(
-        `INSERT INTO user_pet (user_id, species_id, hunger, affection) VALUES ($1, $2, 100, 100)
+        `INSERT INTO user_pet (user_id, species_id, hunger, affection) VALUES ($1, $2, 100, 0)
          ON CONFLICT (user_id, species_id) DO NOTHING`, [u.user_id, s.species_id]);
     }
     const rep = await client.query('SELECT 1 FROM user_pet WHERE user_id = $1 AND is_representative', [u.user_id]);

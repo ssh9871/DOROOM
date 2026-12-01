@@ -406,7 +406,7 @@ def palette_recolor_only(species):
 if __name__ == '__main__':
     L.DEST = OUT; g.OUT = OUT
     for p in skins().values():
-        if p.id == 'penguin': continue   # 펭귄 스킨은 디자이너가 준 GLB(비행사 펭귄)를 그대로 쓴다 — 덮어쓰지 않음
+        if p.id == 'penguin': continue   # 펭귄 스킨(비행사 펭귄)은 build_penguin_aviator.py 가 따로 만든다 — 덮어쓰지 않음
         p.export(); L.metadata(OUT / f'pet-{p.id}.glb')
         if getattr(p, 'paint', None):   # 몸통에 무늬 칠하기 (정점 색)
             path = OUT / f'pet-{p.id}.glb'; d, b = L.read_glb(path); L.paint_appended(d, b, p.paint); L.save_glb(path, d, b)

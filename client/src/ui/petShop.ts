@@ -24,7 +24,7 @@ const itemEffects = (item: Item) => [
   item.hungerRestore > 0 ? ['배고픔', `+${item.hungerRestore.toLocaleString()}`] : null,
   item.affectionRestore > 0 ? ['호감도', `+${item.affectionRestore.toLocaleString()}`] : null,
   item.expGain > 0 ? ['경험치', `+${item.expGain.toLocaleString()}`] : null,
-  item.itemType === 'EVOLVE_STONE' ? ['진화 재료'] : null,
+  item.itemType === 'EVOLVE_STONE' ? ['성장 재료'] : null,
   item.itemType === 'GAME_BUFF' ? ['미니게임 입장 효과'] : null,
 ].filter(effect => effect !== null);
 
@@ -362,10 +362,18 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       <button type="button" id="use-inc-${key}" data-use-inc="${key}" data-use-max="${max}" aria-label="${name} 1개 늘리기" ${off || amount >= max ? 'disabled' : ''}>${plusIcon}</button>
     </div>`;
   };
+  // 성장·상호작용 펫 목록 순서: 장착한 펫 → 레전더리 → 레어 → 노멀, 같은 등급 안에서는 도감(펫 뽑기 목록) 순
+  const gradeRank: Record<Grade, number> = { LEGEND: 0, RARE: 1, NORMAL: 2 };
+  const sortedPets = () => {
+    const dex = pools.find(p => p.poolType === 'PET')?.entries.map(e => e.species?.speciesId) ?? [];
+    const dexRank = (p: Pet) => { const i = dex.indexOf(p.species.speciesId); return i < 0 ? dex.length + p.species.speciesId : i; };
+    return [...myPets].sort((a, b) => Number(b.isRepresentative) - Number(a.isRepresentative)
+      || gradeRank[a.species.grade] - gradeRank[b.species.grade] || dexRank(a) - dexRank(b) || a.userPetId - b.userPetId);
+  };
   const careView = (mode: 'grow' | 'play') => {
     if (!myPets.length) return `<div class="shop-coming"><p class="care-eyebrow">내 펫</p><h3>아직 함께하는 펫이 없어요</h3><p>뽑기에서 첫 펫을 만나보세요.</p><button data-goto="0">뽑기로 가기</button></div>`;
-    const pet = myPets.find(p => p.userPetId === careId) ?? myPets[0]!;
-    const list = `<aside class="care-pets" aria-label="내 펫">${myPets.map(p => `<button class="care-pet ${gradeInfo[p.species.grade].className}" data-care-pet="${p.userPetId}" aria-pressed="${p.userPetId === pet.userPetId}">
+    const pet = myPets.find(p => p.userPetId === careId) ?? sortedPets()[0]!;
+    const list = `<aside class="care-pets" aria-label="내 펫">${sortedPets().map(p => `<button class="care-pet ${gradeInfo[p.species.grade].className}" data-care-pet="${p.userPetId}" aria-pressed="${p.userPetId === pet.userPetId}">
         ${petPic(p)}<span><strong>${petName(p)}</strong><small>Lv. ${p.level}${p.isRepresentative ? ' · 장착중' : ''}</small></span></button>`).join('')}</aside>`;
     const head = `<header class="care-head"><div class="care-portrait">${petPic(pet)}</div><div>
         <p class="care-eyebrow ${gradeInfo[pet.species.grade].className}">${gradeInfo[pet.species.grade].label} · ${pet.evolutionStage}단계</p>
@@ -408,7 +416,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
               <button data-feed="${item.itemId}" ${busy || !qty || full ? 'disabled' : ''}>${amount > 1 ? (item.itemType === 'TOY' ? `${amount}번 놀아주기` : `${amount}개 주기`) : verb}</button></article>`;
           }).join('')}
           <article class="care-action"><div class="care-action-icon"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M60 92C34 74 26 60 26 48a16 16 0 0 1 34-6 16 16 0 0 1 34 6c0 12-8 26-34 44z" fill="#E59A8C"/></svg></div>
-            <div><h4>쓰다듬기</h4><p>호감도 +5 · 아이템 없이</p></div><button data-pat ${busy || pet.affection >= 100 ? 'disabled' : ''}>쓰다듬기</button></article>
+            <div><h4>쓰다듬기</h4><p>${pet.pattedToday ? '오늘은 이미 쓰다듬었어요 · 내일 다시' : '호감도 +5 · 하루 1번'}</p></div><button data-pat ${busy || pet.pattedToday || pet.affection >= 100 ? 'disabled' : ''}>${pet.pattedToday ? '내일 다시' : '쓰다듬기'}</button></article>
         </div>
         <p class="care-note">배고픔 수치가 높을수록 배가 부른 상태예요. 아이템은 펫 상점 탭에서 살 수 있어요.</p>`;
     }
