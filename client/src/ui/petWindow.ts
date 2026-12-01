@@ -8,6 +8,7 @@ import { peekDemoPick, setDemoPick } from '../pets/demoPick';
 import { equipToPet, getMyPets, getPetDetail, getPetGear, setRepresentativePet, unequipFromPet } from '../api/pets';
 import { getSkins, setPetSkin } from '../api/skins';
 import { PLAYER } from '../game/config';
+import { targetPetGearSlot } from './petGear';
 
 const gradeLabel: Record<Grade, string> = { NORMAL: '노말', RARE: '레어', LEGEND: '레전드' };
 const statName: Record<string, string> = { BULLET_SPEED: '탄속', MAX_HP: '체력', MOVE_SPEED: '이동 속도', ATTACK: '공격력' };
@@ -157,12 +158,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     : `<span class="gear-face pet-noimg" title="${escapeHtml(petName(pet))}">${escapeHtml(petName(pet).slice(0, 1))}</span>`;
   const equippedSlotOf = (equipmentId: number) => repDetail?.equipments.find(s => s.equipment?.equipmentId === equipmentId)?.slotNo ?? null;
   /** 이 장비를 끼울 칸: 고른 칸 → 같은 종류가 있는 칸(교체) → 첫 빈 칸. 없으면 null */
-  const targetSlotFor = (eq: Equipment) => {
-    if (!repDetail) return null;
-    const open = repDetail.equipments.filter(s => s.slotNo <= repDetail!.equipSlotCount);
-    if (gearSlot !== null && open.some(s => s.slotNo === gearSlot)) return gearSlot;
-    return open.find(s => s.equipment?.lineCode === eq.lineCode)?.slotNo ?? open.find(s => !s.equipment)?.slotNo ?? null;
-  };
+  const targetSlotFor = (eq: Equipment) => repDetail ? targetPetGearSlot(repDetail, eq.lineCode, gearSlot) : null;
 
   const gearSlotsStrip = () => {
     if (!repDetail) return `<div class="gear-rep is-empty"><p>대표 펫이 없어요. <b>펫</b> 탭에서 펫을 골라 장착하면 그 펫에게 장비를 끼울 수 있어요.</p></div>`;

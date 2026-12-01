@@ -18,6 +18,10 @@ body {
   margin:0
 }
 
+img[src^="/assets/equipment/equip-"] {
+  image-rendering:pixelated
+}
+
 button,a {
   -webkit-tap-highlight-color:transparent
 }
@@ -1893,14 +1897,19 @@ body.leaderboard-open { overflow: hidden; }
 .mg-pet-combat dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .mg-pet-combat dt, .mg-upgrade-compare dt { color: #bbd0d9; font-size: 13px; }
 .mg-pet-combat dd, .mg-upgrade-compare dd { margin: 2px 0 0; color: #a1f3cc; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.mg-pet-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin-block: 12px; }
+.mg-pet-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; margin-block: 12px; }
 .mg-gear-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 0; margin: 0; list-style: none; }
-.mg-gear-slots li { padding: 6px 2px; text-align: center; border: 1px solid #375764; border-radius: 5px; background: #0b1824; overflow-wrap: anywhere; }
-.mg-gear-slots li img { display: block; width: 24px; height: 24px; margin: 0 auto 4px; opacity: .52; }
-.mg-gear-slots li[data-equipped] img { opacity: 1; }
-.mg-gear-slots li strong, .mg-gear-slots li span { display: block; font-size: 12px; }
-.mg-gear-slots li span { color: #bbd0d9; }
-.mg-gear-slots li[data-equipped] span { color: #a1f3cc; }
+.mg-frame .mg-gear-trigger { width: 100%; padding: 6px 2px; background: #0b1824; overflow-wrap: anywhere; }
+.mg-frame .mg-gear-trigger[aria-expanded="true"] { background: #24546b; border-color: #8cf4d0; }
+.mg-gear-trigger img { display: block; width: 24px; height: 24px; margin: 0 auto 4px; opacity: .52; }
+.mg-gear-trigger[data-equipped] img { opacity: 1; }
+.mg-gear-trigger strong, .mg-gear-trigger span { display: block; font-size: 12px; }
+.mg-gear-trigger span { color: #bbd0d9; }
+.mg-gear-trigger[data-equipped] span { color: #a1f3cc; }
+.mg-gear-options:not([hidden]) { display: grid; gap: 4px; margin-top: 4px; }
+.mg-frame .mg-gear-options button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 42px; padding: 4px 2px; font-size: 12px; word-break: keep-all; }
+.mg-frame .mg-gear-options button:disabled { background: #0b1824; opacity: .55; }
+.mg-gear-options button img { width: 22px; height: 22px; }
 .mg-upgrade-list small { display: block; padding-left: 42px; }
 .mg-meter { display: flex; gap: clamp(2px, .45vw, 6px); }
 .mg-meter span { flex: 1 1 0; min-width: 0; border-radius: 3px; background: #375764; }
@@ -2053,10 +2062,10 @@ body.leaderboard-open { overflow: hidden; }
   .mg-upgrade-list, .mg-pet-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mg-pet-list button { align-items: center; }
   .mg-section { padding: 12px; }
-  .mg-pet-actions { gap: 5px; }
+  .mg-pet-actions { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .mg-frame .mg-pet-actions button { padding-inline: 5px; font-size: 12px; }
   .mg-gear-slots { gap: 3px; }
-  .mg-gear-slots li span { font-size: 11px; }
+  .mg-gear-trigger span { font-size: 11px; }
 }
 
 /* 🟩 펫 뽑기 탭 + 도감 (창규)

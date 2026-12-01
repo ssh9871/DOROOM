@@ -5,9 +5,9 @@ import { endlessStages, operations, speakers, stages, type Dialogue } from '../g
 import { endlessStagePool, totalZoneBonus } from '../game/endless';
 import { BOSS_TIME_LIMIT, skills, upgradeIds, upgrades, type Levels, type RunResult, type RunSetup, type SkillId, type UpgradeId } from '../game/progress';
 import { battlePets, battlePetStats, petSkillCooldownMultiplier } from '../game/petCatalog';
-import type { GameResult, GameStartRequest, Pet, StageList, StatUpgrade } from '../../../shared/types';
+import type { CombatStats, GameResult, GameStartRequest, Pet, PetDetail, StageList, StatUpgrade, UserEquipment } from '../../../shared/types';
 import { minigameApi } from '../api/minigame';
-import { petGearByPart, petGearSlots } from './petGear';
+import { petGearByPart, petGearChoices, petGearGrades, petGearSlots } from './petGear';
 import { formatRankingWeek } from './weeklyRanking';
 
 const icon = (key: string) => `<img src="${asset(`ui/${key}`)}" alt="">`;
@@ -134,6 +134,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
   let upgrade: UpgradeId = 'amount';
   let inspectingPet = 0;
   let selectedPet = 0;
+  let gearChange: Promise<PetDetail> | undefined;
   let lines: readonly Dialogue[] = [];
   let line = 0;
   let dialogueDone: () => void;
@@ -719,8 +720,10 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
           <small>${cooldownStatus} · 포만도 ${owned.hunger}/100 · 호감도 ${owned.affection}/100</small>
           <div class="mg-pet-actions">
             <button type="button" data-action="equip" ${owned.canSortie && !isSelected ? '' : 'disabled'}>${isSelected ? '현재 출전 펫' : '출전 펫으로 선택'}</button>
-            <ul class="mg-gear-slots" aria-label="장착 장비">${petGearSlots.map(({ label, image }) => `
-              <li><img src="/assets/equipment/equip-${image}-normal.png" alt=""><strong>${label}</strong><span>—</span></li>`).join('')}</ul>
+            <ul class="mg-gear-slots" aria-label="장착 장비">${petGearSlots.map(({ label, image }, index) => `
+              <li><button type="button" class="mg-gear-trigger" data-gear-part="${index}" aria-expanded="false" aria-controls="mg-gear-options-${index}">
+                <img src="/assets/equipment/equip-${image}-normal.png" alt=""><strong>${label}</strong><span>—</span>
+              </button><div class="mg-gear-options" id="mg-gear-options-${index}" role="group" aria-label="${label} 장비 교체" hidden></div></li>`).join('')}</ul>
           </div>
           <p class="mg-gear-status" role="status">장비 정보를 불러오는 중…</p><p class="mg-pet-status" role="status"></p>
         </section>
@@ -731,8 +734,7 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
     }
     menu.querySelector('.mg-pet-status')!.textContent = message;
     const combatPanel = menu.querySelector('.mg-pet-combat')!;
-    void api.petCombatStats(owned.userPetId).then(combat => {
-      if (!combatPanel.isConnected) return;
+    const renderCombat = (combat: CombatStats) => {
       const { damage, maxHp, moveSpeedScale, bulletSpeedScale } = battlePetStats(combat, minigameLevels(stats));
       combatPanel.innerHTML = `<dl>
         <div><dt>1발 피해</dt><dd>${damageDisplay.format(damage)}</dd></div>
@@ -740,28 +742,93 @@ export function openGame(onClose: () => void, onBalance: (cells: number) => void
         <div><dt>이동 속도</dt><dd>${percentDisplay.format(moveSpeedScale)}</dd></div>
         <div><dt>탄속</dt><dd>${percentDisplay.format(bulletSpeedScale)}</dd></div>
       </dl>`;
-    }).catch(() => {
-      if (combatPanel.isConnected) combatPanel.textContent = '능력치를 불러오지 못했어요. 펫을 다시 선택해 주세요.';
-    });
-    const slots = menu.querySelectorAll('.mg-gear-slots li');
+    };
+    const petId = owned.userPetId;
+    const gearList = menu.querySelector('.mg-gear-slots')!;
+    const triggers = gearList.querySelectorAll<HTMLButtonElement>('.mg-gear-trigger');
     const gearStatus = menu.querySelector('.mg-gear-status')!;
-    void api.petDetail(owned.userPetId).then(detail => {
-      if (!gearStatus.isConnected) return;
-      petGearByPart(detail).forEach((equipment, index) => {
-        const slot = slots[index]!;
-        slot.toggleAttribute('data-equipped', equipment !== null);
-        slot.querySelector('span')!.textContent = equipment
-          ? `${equipment.name === petGearSlots[index]!.label ? '장착' : equipment.name} · ${gradeLabels[equipment.grade]}`
-          : '미장착';
-        if (equipment?.imageUrl) slot.querySelector('img')!.src = equipment.imageUrl;
+    let detail: PetDetail | undefined;
+    let bag: UserEquipment[] = [];
+    let openPart: number | null = null;
+    let gearBusy = false;
+
+    const renderGear = () => {
+      const equipped = detail ? petGearByPart(detail) : [];
+      triggers.forEach((trigger, index) => {
+        const part = petGearSlots[index]!;
+        const current = equipped[index];
+        const expanded = openPart === index;
+        trigger.toggleAttribute('data-equipped', Boolean(current));
+        trigger.setAttribute('aria-expanded', String(expanded));
+        trigger.querySelector('span')!.textContent = current
+          ? `${current.name === part.label ? '장착' : current.name} · ${gradeLabels[current.grade]}`
+          : detail ? '미장착' : '—';
+        trigger.querySelector('img')!.src = current?.imageUrl ?? `/assets/equipment/equip-${part.image}-normal.png`;
+        const options = gearList.querySelector<HTMLElement>(`#mg-gear-options-${index}`)!;
+        options.hidden = !expanded;
+        if (!expanded) return;
+        const choices = detail ? petGearChoices(detail, bag, part.lineCode) : null;
+        options.innerHTML = petGearGrades.map(({ grade, label }, gradeIndex) => `
+          <button type="button" data-gear-grade="${gradeIndex}" ${gearBusy || !choices?.grades[gradeIndex] ? 'disabled' : ''}>
+            <img src="/assets/equipment/equip-${part.image}-${grade.toLowerCase()}.png" alt="">${label}
+          </button>`).join('') + `<button type="button" data-gear-off ${gearBusy || choices?.equippedSlot == null ? 'disabled' : ''}>장비 해제</button>`;
       });
-      gearStatus.textContent = '';
-    }).catch(error => {
-      if (!gearStatus.isConnected) return;
-      gearStatus.textContent = error instanceof Error && 'status' in error && error.status === 501
-        ? '장비 장착 기능은 준비 중이에요.'
-        : '장비 정보를 불러오지 못했어요.';
+    };
+
+    const refreshGear = async (message = '', updatedDetail?: PetDetail) => {
+      if (gearChange) await gearChange.catch(() => undefined);
+      if (!gearList.isConnected) return;
+      const [pet, inventory] = await Promise.allSettled([updatedDetail ?? api.petDetail(petId), api.inventory()]);
+      if (!gearList.isConnected) return;
+      detail = pet.status === 'fulfilled' ? pet.value : undefined;
+      bag = inventory.status === 'fulfilled' ? inventory.value.equipments : [];
+      gearBusy = false;
+      renderGear();
+      const refreshError = !detail ? '장비 정보를 불러오지 못했어요.'
+        : inventory.status === 'rejected' ? '가방 장비를 불러오지 못했어요.' : '';
+      gearStatus.textContent = [message, refreshError].filter(Boolean).join(' ');
+      if (detail) renderCombat(detail.combatStats);
+      else void api.petCombatStats(petId).then(combat => {
+        if (combatPanel.isConnected) renderCombat(combat);
+      }).catch(() => {
+        if (combatPanel.isConnected) combatPanel.textContent = '능력치를 불러오지 못했어요. 펫을 다시 선택해 주세요.';
+      });
+    };
+
+    gearList.addEventListener('click', async event => {
+      const target = (event.target as Element).closest<HTMLButtonElement>('button');
+      if (!target || target.disabled) return;
+      if (target.dataset.gearPart !== undefined) {
+        const index = Number(target.dataset.gearPart);
+        openPart = openPart === index ? null : index;
+        renderGear();
+        return;
+      }
+      if (openPart === null || !detail || gearBusy || gearChange) return;
+      const part = petGearSlots[openPart]!;
+      const choices = petGearChoices(detail, bag, part.lineCode);
+      const unequip = target.hasAttribute('data-gear-off');
+      const slotNo = unequip ? choices.equippedSlot : choices.slotNo;
+      const equipment = choices.grades[Number(target.dataset.gearGrade)];
+      if (slotNo === null || (!unequip && !equipment)) return;
+
+      gearBusy = true;
+      triggers[openPart]!.focus({ preventScroll: true });
+      renderGear();
+      gearStatus.textContent = '장비를 바꾸는 중…';
+      let updatedDetail: PetDetail | undefined;
+      let message = unequip ? `${part.label} 장비를 해제했어요.` : `${part.label} 장비를 장착했어요.`;
+      try {
+        gearChange = equipment ? api.equipPetGear(petId, slotNo, equipment.equipmentId) : api.unequipPetGear(petId, slotNo);
+        updatedDetail = await gearChange;
+      } catch (error) {
+        message = error instanceof Error ? error.message : '장비를 바꾸지 못했어요.';
+      } finally {
+        gearChange = undefined;
+      }
+      await refreshGear(message, updatedDetail);
     });
+    void refreshGear();
   }
 
   async function showRank(): Promise<void> {

@@ -56,7 +56,8 @@ export class Player {
     const dy = Number(input.down) - Number(input.up);
     this.direction = dx;
     this.focus = input.focus;
-    const speed = this.speed * (this.focus ? PLAYER.focusSpeedRatio : 1) * (dx && dy ? Math.SQRT1_2 : 1);
+    const moveSpeed = this.focus ? PLAYER.speed * PLAYER.focusSpeedRatio : this.speed;
+    const speed = moveSpeed * (dx && dy ? Math.SQRT1_2 : 1);
     this.x = clamp(this.x + dx * speed * dt, PLAYER.width / 2, WORLD.width - PLAYER.width / 2);
     this.y = clamp(this.y + dy * speed * dt, PLAYER.height / 2, WORLD.height - PLAYER.height / 2);
     this.invulnerable = Math.max(0, this.invulnerable - dt);

@@ -14,7 +14,7 @@ const { EnemyBullet, PlayerBullet } = await import('./Bullet.ts');
 const { createPetState } = await import('../pets/pets.ts');
 const { baseLevels, scoreRun, weekStart, weeklyRanking } = await import('./progress.ts');
 const { battlePets, battlePetStats } = await import('./petCatalog.ts');
-const { petGearByPart, petGearSlots } = await import('../ui/petGear.ts');
+const { petGearByPart, petGearChoices, petGearGrades, petGearSlots, targetPetGearSlot } = await import('../ui/petGear.ts');
 const { canEnterEndless, canEnterStage, endlessStages, stages } = await import('./stages.ts');
 const { WORLD } = await import('./config.ts');
 const { ENDLESS, endlessDifficulty, endlessStageIndex, endlessStagePool, totalZoneBonus, zoneBonus } = await import('./endless.ts');
@@ -550,11 +550,33 @@ assert.equal(game.player.maxHp, 10);
 assert.equal(game.player.maxHp, preview.maxHp);
 assert.equal(preview.moveSpeedScale, 1.2);
 assert.equal(preview.bulletSpeedScale, 1.15);
+
+start({ pet: { ...upgradedPet, moveSpeed: 135 } });
+for (const [focus, speed] of [[false, 405], [true, 135], [false, 405]]) {
+  const x = game.player.x;
+  game.player.update(dt, { right: true, left: false, up: false, down: false, focus }, () => {});
+  near(game.player.x - x, speed * dt);
+}
+
 assert.deepEqual(petGearSlots.map(slot => slot.label), ['모자', '목걸이', '신발']);
 assert.deepEqual(petGearByPart({ equipments: [
   { slotNo: 1, equipment: { name: '운동화', slotType: 'FEET' } },
   { slotNo: 2, equipment: { name: '목걸이', slotType: 'ACCESSORY' } },
 ] }).map(equipment => equipment?.name ?? null), [null, '목걸이', '운동화']);
+assert.deepEqual(petGearGrades.map(({ grade }) => grade), ['NORMAL', 'RARE', 'LEGEND']);
+const normalHat = { equipmentId: 1, lineCode: 'HELMET', grade: 'NORMAL' };
+const rareHat = { equipmentId: 2, lineCode: 'HELMET', grade: 'RARE' };
+const legendHat = { equipmentId: 3, lineCode: 'HELMET', grade: 'LEGEND' };
+const shoes = { equipmentId: 4, lineCode: 'BOOTS', grade: 'NORMAL' };
+const bag = [{ equipment: normalHat, quantity: 1 }, { equipment: rareHat, quantity: 1 }, { equipment: legendHat, quantity: 0 }];
+const gearDetail = { equipSlotCount: 1, equipments: [{ slotNo: 1, equipment: normalHat }, { slotNo: 2, equipment: null }] };
+assert.deepEqual(petGearChoices(gearDetail, bag, 'HELMET'), { slotNo: 1, grades: [null, rareHat, null], equippedSlot: 1 });
+assert.deepEqual(petGearChoices({ ...gearDetail, equipments: [{ slotNo: 1, equipment: shoes }, gearDetail.equipments[1]] }, bag, 'HELMET'),
+  { slotNo: null, grades: [null, null, null], equippedSlot: null });
+assert.deepEqual(petGearChoices({ ...gearDetail, equipSlotCount: 2 }, [{ equipment: shoes, quantity: 1 }], 'BOOTS'),
+  { slotNo: 2, grades: [shoes, null, null], equippedSlot: null });
+assert.equal(targetPetGearSlot({ ...gearDetail, equipSlotCount: 2 }, 'HELMET', 2), 2);
+assert.equal(targetPetGearSlot(gearDetail, 'HELMET', 2), 1);
 
 start();
 const elite = new Enemy('elite', 'patrol', 240, ['square']);
