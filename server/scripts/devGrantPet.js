@@ -22,7 +22,7 @@ if (existing.rows.length) {
   console.log(`이미 보유: ${loginId}(${nickname}) 의 ${sp.rows[0].name} → userPetId = ${userPetId}`);
 } else {
   const ins = await pool.query(
-    `INSERT INTO user_pet (user_id, species_id, hunger, affection) VALUES ($1, $2, 100, 100) RETURNING user_pet_id`, [userId, speciesId]);
+    `INSERT INTO user_pet (user_id, species_id, hunger, affection) VALUES ($1, $2, 100, 0) RETURNING user_pet_id`, [userId, speciesId]);
   userPetId = ins.rows[0].user_pet_id;
   console.log(`지급 완료: ${loginId}(${nickname}) 에게 ${sp.rows[0].name}(${sp.rows[0].grade}) → userPetId = ${userPetId}`);
 }

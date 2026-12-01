@@ -1,4 +1,7 @@
 import { connectPetShop } from '../ui/petShop';
+import { addDemoCells, getMe } from '../api/shop';
+import { createPetWindow, roomPetOf, yardPetOf } from '../ui/petWindow';
+import type { Pet as ServerPet } from '../../../shared/types';
 import { gamesScreen, homeScreen, roomScreen } from '../ui/screens';
 import { createPetState } from '../pets/pets';
 import { openGame } from '../ui/gameScreen';
@@ -152,19 +155,24 @@ export function startApp() {
     const shop = root!.querySelector<HTMLDialogElement>('#shop-dialog')!;
     const menu = root!.querySelector<HTMLElement>('#room-menu')!;
     const menuToggle = root!.querySelector<HTMLButtonElement>('#room-menu-toggle')!;
-    const equipButton = root!.querySelector<HTMLButtonElement>('#toggle-pet')!;
     let room: ReturnType<typeof import('../room/room').createRoom> | undefined;
-    const updateEquipment = () => {
-      root!.querySelector<HTMLElement>('#pet-equipped-badge')!.hidden = !petState.equipped;
-      equipButton.textContent = petState.equipped ? '해제' : '장착';
-      equipButton.classList.toggle('equipped', petState.equipped);
-      const saveNotice = root!.querySelector<HTMLElement>('#pet-save-notice')!;
-      saveNotice.hidden = petState.persistent && !petState.recovered;
-      saveNotice.textContent = !petState.persistent ? '저장할 수 없어 새로고침하면 변경 사항이 사라질 수 있어요.' : '잘못된 저장 값을 기본값으로 복구했어요.';
-      root!.querySelector('#pet-affection')!.textContent = `${petState.pet.affection}/100`;
-      root!.querySelector('#pet-hunger')!.textContent = `${petState.pet.hunger}/100`;
-      root!.querySelector('#pet-progress')!.textContent = `Lv. ${petState.pet.level} · 경험치 ${petState.pet.experience}/${petState.requiredExperience}`;
-    };
+    // 🟩 펫 창(P): 서버의 내 펫 목록으로 도감처럼 보여주고, 대표 펫을 마이룸에서 따라다니게 한다 (창규)
+    let representative: ServerPet | undefined;
+    let representativeKey = 'none';
+    let yardPets: ReturnType<typeof yardPetOf>[] = [];
+    const petWindow = createPetWindow(root!.querySelector<HTMLElement>('#pet-window')!, pet => {
+      representative = pet;
+      const key = pet ? `${pet.userPetId}:${pet.skin?.code ?? ''}` : 'none';   // 스킨을 바꿔도 다시 불러오게
+      if (key === representativeKey) return;
+      representativeKey = key;
+      room?.setPet(roomPetOf(pet));
+    }, pets => {
+      yardPets = pets.map(yardPetOf);   // 펫 정원 마당: 보유 펫 전체 (장착 펫은 마당에서 빠짐)
+      room?.setYardPets(yardPets);
+    });
+    void petWindow.refresh();
+    // 상점에서 뽑기·돌보기·스킨 변경 → 펫 목록을 다시 불러와 마이룸·정원 모델까지 맞춤
+    const updateEquipment = () => { void petWindow.refresh(); };
     const setMenu = (open: boolean) => {
       menu.hidden = !open;
       menuToggle.setAttribute('aria-expanded', String(open));
@@ -174,17 +182,32 @@ export function startApp() {
     const openPets = () => {
       if (dialog.open || pets.open || shop.open) return;
       setMenu(false);
-      updateEquipment();
+      void petWindow.refresh();
       pets.showModal();
       room?.setPaused(true);
     };
-    const showShop = connectPetShop(shop, petState, updateEquipment);
+    const showShop = connectPetShop(shop, updateEquipment);
     const openShop = () => {
       if (dialog.open || pets.open || shop.open) return;
       setMenu(false);
       showShop();
       room?.setPaused(true);
     };
+    // 시연용 셀 충전 버튼: 현재 잔액을 보여주고, 누르면 100 셀 추가
+    const cellButton = root!.querySelector<HTMLButtonElement>('#demo-cells')!;
+    const cellText = root!.querySelector<HTMLElement>('#demo-cell-balance')!;
+    const user = account;
+    const showCells = (balance: number) => { user.cellBalance = balance; cellText.textContent = balance.toLocaleString(); };
+    showCells(user.cellBalance);
+    void getMe().then(me => showCells(me.cellBalance)).catch(() => {});
+    cellButton.addEventListener('click', async () => {
+      cellButton.disabled = true;
+      try { showCells((await addDemoCells()).balance); }
+      catch (error) { cellButton.title = error instanceof Error ? error.message : '셀을 충전하지 못했어요.'; }
+      finally { cellButton.disabled = false; canvas.focus(); }
+    });
+    shop.addEventListener('close', () => { void petWindow.refresh(); });   // 뽑기로 새 펫이 생겼을 수 있음 → 마당 다시 맞추기
+    shop.addEventListener('close', () => { void getMe().then(me => showCells(me.cellBalance)).catch(() => {}); });
     root!.querySelector('#close-shop')!.addEventListener('click', () => shop.close());
     shop.addEventListener('close', () => { room?.setPaused(false); canvas.focus(); });
     menuToggle.addEventListener('click', () => {
@@ -197,11 +220,6 @@ export function startApp() {
       room?.setPaused(false);
       canvas.focus();
     });
-    equipButton.addEventListener('click', () => {
-      petState.setEquipped(!petState.equipped);
-      updateEquipment();
-      room?.setPet(petState.equipped ? petState.pet : null);
-    });
     root!.querySelector('#exit-room')!.addEventListener('click', () => {
       setMenu(false);
       dialog.returnValue = '';
@@ -213,6 +231,12 @@ export function startApp() {
       else { room?.setPaused(false); canvas.focus(); }
     });
     const shortcut = (event: KeyboardEvent) => {
+      // 펫 창이 열려 있을 때 P 를 한 번 더 누르면 닫는다 (창규)
+      if (pets.open && event.code === 'KeyP' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        pets.close();
+        return;
+      }
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || dialog.open || pets.open || shop.open) return;
       if (event.code === 'Escape' && !menu.hidden) {
         event.preventDefault();
@@ -246,7 +270,8 @@ export function startApp() {
         },
       });
       room.setPaused(!menu.hidden || pets.open || dialog.open || shop.open);
-      room.setPet(petState.equipped ? petState.pet : null);
+      room.setYardPets(yardPets);
+      room.setPet(roomPetOf(representative));
     } catch (error) {
       if (currentVersion !== version) return;
       root!.querySelector('.room-loading')!.textContent = '3D 마이룸을 시작할 수 없습니다. WebGL 지원 및 파일 연결을 확인해주세요.';

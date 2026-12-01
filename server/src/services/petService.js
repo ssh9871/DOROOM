@@ -13,8 +13,11 @@ const BASE_STATS = {
   RARE:   { ATTACK: 12, MAX_HP: 120, MOVE_SPEED: 100, BULLET_SPEED: 100 },
   LEGEND: { ATTACK: 15, MAX_HP: 150, MOVE_SPEED: 100, BULLET_SPEED: 100 },
 };
-const EVOLUTION_MULTIPLIER = { 1: 1.0, 2: 1.3, 3: 1.7 }; // 진화 단계별 배율 [가정]
+const EVOLUTION_MULTIPLIER = { 0: 1.0, 1: 1.2, 2: 1.45, 3: 1.7 }; // 성장 단계(0~3)별 배율 [가정]
 // ───────────────────────────────────────────────────────────────
+
+/** 오늘(한국 시간) 00시 — 쓰다듬기 하루 1번 판정용 */
+export const TODAY_START_KST = `(date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')`;
 
 /** 레벨업에 필요한 경험치 = 현재 레벨 × 등급 기본값 [가정] */
 export const expToNextLevel = (level, baseExpPerLevel) => level * baseExpPerLevel;
@@ -124,11 +127,15 @@ async function selectPets(db, userId, userPetId = null) {
     `SELECT p.user_pet_id, p.nickname, p.level, p.exp, p.evolution_stage, p.hunger, p.affection, p.is_representative,
             s.species_id, s.name AS species_name, s.grade, s.model_url, s.code AS species_code, s.image_url,
             g.max_level, g.base_exp_per_level,
-            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec
+            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec,
+            k.skin_id, k.code AS skin_code, k.name AS skin_name, k.model_url AS skin_model_url, k.image_url AS skin_image_url, k.model_height AS skin_model_height,
+            EXISTS (SELECT 1 FROM pet_interaction_log l WHERE l.user_pet_id = p.user_pet_id AND l.interaction_type = 'PET'
+                       AND l.created_at >= ${TODAY_START_KST}) AS patted_today
        FROM user_pet p
        JOIN pet_species s ON s.species_id = p.species_id
        JOIN pet_grade_rule g ON g.grade = s.grade
        JOIN ability a ON a.ability_id = s.innate_ability_id
+       LEFT JOIN pet_skin k ON k.skin_id = p.skin_id
       WHERE p.user_id = $1 AND ($2::bigint IS NULL OR p.user_pet_id = $2)
       ORDER BY p.is_representative DESC, p.user_pet_id`, [userId, userPetId]);
   const min = await getSetting(db, 'SORTIE_MIN_HUNGER', 30);
@@ -162,6 +169,10 @@ export function toPetDto(r, sortieMinHunger) {
     hunger: r.hunger, affection: r.affection,
     isRepresentative: r.is_representative,
     canSortie: r.hunger >= sortieMinHunger,
+    pattedToday: !!r.patted_today,   // 오늘 쓰다듬었는지 (쓰다듬기는 펫마다 하루 1번)
+    // 끼고 있는 스킨 (없으면 null = 기본 모습)
+    skin: r.skin_id ? { skinId: r.skin_id, code: r.skin_code, name: r.skin_name, modelUrl: r.skin_model_url,
+                        imageUrl: r.skin_image_url, modelHeight: r.skin_model_height === null ? null : Number(r.skin_model_height) } : null,
   };
 }
 

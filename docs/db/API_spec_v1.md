@@ -103,9 +103,10 @@ addEquipment(client, userId, equipmentId, qty)
 | GET /pets/:userPetId | 펫 상세 (장비·전투 능력치 포함) | → PetDetail |
 | GET /pets/:userPetId/combat-stats | 내 펫의 출전 능력치 | → CombatStats (미니게임 전용 강화는 별도 적용) |
 | PATCH /pets/:userPetId | 이름 변경·대표 설정 | {nickname?, isRepresentative?} → Pet |
-| POST /pets/:userPetId/feed | 밥·간식·장난감 주기 | {itemId} → {pet: Pet, used: Item} |
+| POST /pets/:userPetId/feed | 밥·간식·장난감 주기 | {itemId, quantity?} → {pet: Pet, used: Item, quantity} (quantity 생략=1, 가득 차면 필요한 만큼만 씀) |
 | POST /pets/:userPetId/pat | 쓰다듬기 (아이템 없음) | → Pet |
-| POST /pets/:userPetId/use-potion | 경험치 포션 | {itemId} → Pet |
+| POST /pets/:userPetId/use-potion | 경험치 포션 | {itemId, quantity?} → Pet (최대 레벨이 되면 멈추고 남은 포션은 안 씀) |
+| PUT /pets/:userPetId/skin | 산 스킨 입히기·벗기기 | {skinId \| null} → Pet |
 | POST /pets/:userPetId/evolve | 진화 | → Pet |
 | POST /pets/transfer-exp | 경험치 전승 | {fromUserPetId, toUserPetId} → {from: Pet, to: Pet, transfer: ExpTransfer} |
 | GET /pet-species | 펫 도감 (등급·능력) | → PetSpecies[] |
@@ -128,6 +129,14 @@ addEquipment(client, userId, equipmentId, qty)
 | GET /gacha/pools | 뽑기 종류·확률 | → GachaPool[] |
 | POST /gacha/pools/:poolId/draw | 뽑기 1회 | → GachaResult |
 | GET /gacha/history | 내 뽑기 기록 | ?limit=50 → GachaLog[] |
+| GET /skins | 펫 스킨 목록 (종마다 1개) | → PetSkin[] |
+| POST /skins/:skinId/buy | 스킨 구매 (그 종 펫이 있어야 함, 사면 바로 착용) | → {balance, skin: PetSkin, pet: Pet} |
+
+**펫 스킨 (11/30 창규, 마이그레이션 111)**
+- 표: `pet_skin`(종·이름·가격·모델·그림·model_height), `user_pet_skin`(산 스킨), `user_pet.skin_id`(끼고 있는 스킨)
+- 가격: 노말 300 / 레어 500 / 레전드 800셀, 셀 사유 `SKIN_PURCHASE`
+- `Pet.skin` = {skinId, code, name, modelUrl, imageUrl, modelHeight} 또는 null. 클라이언트는 skin 이 있으면 그 모델·그림·높이로 마이룸·정원·펫 창을 그린다
+- model_height: 스킨 장식이 붙어도 몸통이 기본 펫과 같은 크기로 보이게 맞춘 모델 전체 높이
 
 **뽑기 서버 처리 순서 (한 트랜잭션)**
 1. 오늘 뽑은 횟수 확인 (gacha_log) → 초과면 DAILY_LIMIT
