@@ -7,9 +7,14 @@ import { getGachaPools, getInventory } from '../api/shop';
 import { peekDemoPick, setDemoPick } from '../pets/demoPick';
 import { equipToPet, getMyPets, getPetDetail, getPetGear, setRepresentativePet, unequipFromPet } from '../api/pets';
 import { getSkins, setPetSkin } from '../api/skins';
+import { PLAYER } from '../game/config';
 
 const gradeLabel: Record<Grade, string> = { NORMAL: '노말', RARE: '레어', LEGEND: '레전드' };
 const statName: Record<string, string> = { BULLET_SPEED: '탄속', MAX_HP: '체력', MOVE_SPEED: '이동 속도', ATTACK: '공격력' };
+// 체력은 게임 속 하트 칸 수로 보여줌: 게임 체력 = 기본 5칸 × (펫 체력 ÷ 100) → 체력 20 = 하트 1칸
+const hpHearts = (value: number) => Math.round(PLAYER.maxHp * value / 100);
+const statText = (code: string, value: number) =>
+  `${statName[code] ?? code} +${code === 'MAX_HP' ? hpHearts(value) : value}`;
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 // 펫 그림: 스킨을 끼고 있으면 스킨 그림
 const petImage = (species: PetSpecies, alt = '', pet?: Pet) => (pet?.skin?.imageUrl ?? species.imageUrl)
@@ -174,7 +179,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     const s = rep.combatStats;
     return `<div class="gear-rep">
         <div class="gear-rep-pet">${petImage(rep.species, '', rep)}<div><strong>${escapeHtml(rep.nickname ?? rep.species.name)}</strong> ${gradeTag(rep.species.grade)}
-          <small>열린 칸 ${rep.equipSlotCount}/3 · 체력 ${s.maxHp} · 탄속 ${s.bulletSpeed} · 이동 ${s.moveSpeed}</small></div></div>
+          <small>열린 칸 ${rep.equipSlotCount}/3 · 체력 ${hpHearts(s.maxHp)} · 탄속 ${s.bulletSpeed} · 이동 ${s.moveSpeed}</small></div></div>
         <div class="gear-slots">${boxes}</div></div>`;
   };
 
@@ -191,7 +196,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   const gearDetailOf = ({ equipment: eq, qty }: GearEntry) => {
     const onSlot = equippedSlotOf(eq.equipmentId);
     const worn = wornBy(eq.equipmentId);
-    const stat = `${statName[eq.statCode] ?? eq.statCode} +${Number(eq.statValue)}`;
+    const stat = statText(eq.statCode, Number(eq.statValue));
     let button = '';
     if (onSlot !== null) {
       button = `<button class="pet-equip-button equipped" data-gear-off="${onSlot}" ${busy ? 'disabled' : ''}>${busy ? '바꾸는 중' : `해제 (${onSlot}번 칸)`}</button>`;
