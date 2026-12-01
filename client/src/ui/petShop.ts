@@ -275,7 +275,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
   let activeTab = 2;
   let myPets: Pet[] = [];                  // 내 펫 (성장·상호작용 탭)
   let careId: number | null = null;        // 고른 펫 userPetId
-  let careDetail: PetDetail | null = null; // 고른 펫의 다음 진화 조건
+  let careDetail: PetDetail | null = null; // 고른 펫의 다음 성장 조건
   let busy = false;
   let buying: number | null = null;
   let buyCount: Record<number, number> = {};   // 돌봄 용품별로 고른 구매 개수 (기본 1개)
@@ -384,17 +384,17 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       const potionQty = potion ? owned[potion.itemId] ?? 0 : 0;
       const evo = careDetail?.userPetId === pet.userPetId ? careDetail.nextEvolution : undefined;
       const evoReady = !!evo && pet.level >= evo.requiredLevel && (balance ?? 0) >= evo.cellCost;
-      const evoNote = evo === undefined ? '진화 조건을 불러오고 있어요.' : evo === null ? '마지막 단계까지 진화했어요.'
-        : pet.level < evo.requiredLevel ? `Lv. ${evo.requiredLevel}부터 진화할 수 있어요.` : (balance ?? 0) < evo.cellCost ? '진화에 필요한 셀이 부족해요.' : `${pet.evolutionStage + 1}단계로 진화할 수 있어요.`;
+      const evoNote = evo === undefined ? '성장 조건을 불러오고 있어요.' : evo === null ? '마지막 단계까지 성장했어요.'
+        : pet.level < evo.requiredLevel ? `Lv. ${evo.requiredLevel}부터 성장할 수 있어요.` : (balance ?? 0) < evo.cellCost ? '성장에 필요한 셀이 부족해요.' : `${pet.evolutionStage + 1}단계로 성장할 수 있어요.`;
       body = `${pet.expToNext === 0 ? meter('경험치', 1, 1, 'tone-exp') : meter('경험치', pet.exp, pet.expToNext, 'tone-exp')}
         <div class="care-actions">
           <article class="care-action"><div class="care-action-icon">${itemArt('EXP_POTION')}</div><div><h4>${potion ? escapeHtml(itemName(potion)) : '경험치 포션'}</h4>
             <p>${potion ? `경험치 +${potion.expGain} · 보유 ${potionQty}개` : '지금은 살 수 없어요'}</p></div>
             ${potion ? useStepper(`potion-${potion.itemId}`, itemName(potion), potionQty, busy || !potionQty || pet.expToNext === 0) : ''}
             <button data-potion="${potion?.itemId ?? ''}" ${busy || !potion || !potionQty || pet.expToNext === 0 ? 'disabled' : ''}>${potion && useAmount(`potion-${potion.itemId}`, potionQty) > 1 ? `${useAmount(`potion-${potion.itemId}`, potionQty)}개 사용` : '사용'}</button></article>
-          <article class="care-action"><div class="care-action-icon">${itemArt('EVOLVE_STONE')}</div><div><h4>${evo ? `${pet.evolutionStage + 1}단계 진화` : '진화'}</h4>
+          <article class="care-action"><div class="care-action-icon">${itemArt('EVOLVE_STONE')}</div><div><h4>${evo ? `${pet.evolutionStage + 1}단계 성장` : '성장'}</h4>
             <p>${evo ? `Lv. ${evo.requiredLevel} 이상 · <span class="cell-icon" aria-hidden="true">⬡</span> ${evo.cellCost.toLocaleString()}` : evoNote}</p></div>
-            <button data-evolve ${busy || !evoReady ? 'disabled' : ''}>진화하기</button></article>
+            <button data-evolve ${busy || !evoReady ? 'disabled' : ''}>성장하기</button></article>
         </div>
         <p class="care-note">${evo ? `${evoNote} ` : ''}미니게임에서 적을 정화하고 귀환하거나 클리어해도 경험치를 받아요.</p>`;
     } else {
@@ -431,7 +431,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
         careDetail = detail;
         if (activeTab === 3) refresh();
       }
-    } catch { /* 진화 조건만 못 불러옴 */ }
+    } catch { /* 성장 조건만 못 불러옴 */ }
   };
   const selectCare = (id: number) => { careId = id; careDetail = null; useCount = {}; result.textContent = ''; refresh(); void loadCareDetail(); };
   const changeUse = (button: HTMLButtonElement) => {
@@ -659,7 +659,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
         return { pet, message: `경험치 포션을 ${times > 1 ? `${done}개 ` : ''}썼어요. 지금 Lv. ${pet.level}이에요.${done < times ? ` (최대 레벨이 되어 ${done}개만 썼어요)` : ''}` };
       }, '[data-potion]'); return;
     }
-    if (button.hasAttribute('data-evolve')) { void careAct(async () => { const pet = await evolvePet(careId!); return { pet, message: `${named(pet)}이(가) ${pet.evolutionStage}단계로 진화했어요!` }; }, '[data-evolve]'); return; }
+    if (button.hasAttribute('data-evolve')) { void careAct(async () => { const pet = await evolvePet(careId!); return { pet, message: `${named(pet)}이(가) ${pet.evolutionStage}단계로 성장했어요!` }; }, '[data-evolve]'); return; }
     if (button.dataset.qtyDec || button.dataset.qtyInc) { changeCount(button); return; }
     if (button.dataset.useDec || button.dataset.useInc) { changeUse(button); return; }
     if (button.dataset.buy) { void purchase(button); return; }

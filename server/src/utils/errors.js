@@ -6,7 +6,7 @@ const CATALOG = {
   NOT_ENOUGH_ITEM:  [400, '아이템·장비 수량이 부족합니다'],
   PET_TOO_HUNGRY:   [400, '펫이 너무 배고파서 출전할 수 없습니다'],
   SLOT_LOCKED:      [400, '아직 열리지 않은 장비 슬롯입니다'],
-  LEVEL_NOT_ENOUGH: [400, '진화에 필요한 레벨이 부족합니다'],
+  LEVEL_NOT_ENOUGH: [400, '성장에 필요한 레벨이 부족합니다'],
   DAILY_LIMIT:      [400, '오늘 뽑기 횟수를 모두 사용했습니다'],
   ALREADY_FINISHED: [409, '이미 종료된 판입니다'],
   ALREADY_CLAIMED:  [409, '이미 받은 우편입니다'],

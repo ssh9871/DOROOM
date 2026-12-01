@@ -103,7 +103,7 @@ export async function evolvePet(client, userId, userPetId) {
     [pet.grade, pet.evolution_stage + 1]);
   if (!rows.length) throw new AppError('VALIDATION', '이미 마지막 단계예요');
   const { required_level: requiredLevel, evolve_cell_cost: cost } = rows[0];
-  if (pet.level < requiredLevel) throw new AppError('LEVEL_NOT_ENOUGH', `Lv. ${requiredLevel}부터 진화할 수 있어요`);
+  if (pet.level < requiredLevel) throw new AppError('LEVEL_NOT_ENOUGH', `Lv. ${requiredLevel}부터 성장할 수 있어요`);
   if (cost > 0) await addCell(client, userId, -cost, 'EVOLVE', userPetId);
   await client.query('UPDATE user_pet SET evolution_stage = evolution_stage + 1 WHERE user_pet_id = $1', [userPetId]);
   return getPet(client, userId, userPetId);
