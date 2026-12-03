@@ -3,6 +3,7 @@
 // [장비] 탭: 대표 펫의 장비 칸(등급만큼 열림: 노말 1 · 레어 2 · 레전드 3) + 장비 도감. 칸 종류는 자유,
 //            한 펫에 같은 종류는 하나만, 끼우면 가방에서 1개 빠지고 빼면 돌아온다 (서버 규칙과 같음).
 import type { Equipment, GachaPool, Grade, Pet, PetDetail, PetGear, PetSkin, PetSpecies } from '../../../shared/types';
+import { skinEffectOf } from '../room/petSkinEffect';
 import { getGachaPools, getInventory } from '../api/shop';
 import { peekDemoPick, setDemoPick } from '../pets/demoPick';
 import { equipToPet, getMyPets, getPetDetail, getPetGear, setRepresentativePet, unequipFromPet } from '../api/pets';
@@ -54,7 +55,8 @@ export const roomPetOf = (pet: Pet | undefined) => pet
       modelPath: pet.skin?.modelUrl ? pet.skin.modelUrl.replace(/^\/assets\//, '')
         : pet.species.code && modelCodes.has(pet.species.code) ? `pet/pet-${pet.species.code}.glb` : null,
       imageUrl: pet.skin?.imageUrl ?? pet.species.imageUrl ?? null,
-      height: pet.skin?.modelHeight ?? ((pet.species.code && modelHeight[pet.species.code]) || undefined) }
+      height: pet.skin?.modelHeight ?? ((pet.species.code && modelHeight[pet.species.code]) || undefined),
+      effect: skinEffectOf(pet.skin?.code) }   // 🟩 스킨 장착 효과 (무술가 판다: 대나무 잎)
   : null;
 
 /** 펫 정원 마당에서 돌아다닐 펫 정보 (등급별 구역: 레전드 성역 · 레어 별빛 정원 · 노말 그 밖) */
@@ -74,7 +76,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   let gearSlot: number | null = null;       // 장비 탭에서 고른 칸 번호 (없으면 자동)
   let busy = false;
   let message = '';
-  let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 입히기·벗기기)
+  let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 장착하기·해제하기)
   let failed = false;
 
   // ── 펫 탭 ───────────────────────────────────────────────
@@ -382,7 +384,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
       if (skinBtn.getAttribute('aria-pressed') === 'true') return;   // 이미 그 모습
       const petId = Number(skinBtn.dataset.skinPet), skinId = skinBtn.dataset.skinSet ? Number(skinBtn.dataset.skinSet) : null;
       const name = skins.find(k => k.skinId === skinId)?.name;
-      await act(() => setPetSkin(petId, skinId), skinId === null ? '스킨을 벗겼어요. 기본 모습으로 돌아왔어요.' : `${name} 스킨을 입혔어요.`);
+      await act(() => setPetSkin(petId, skinId), skinId === null ? '스킨을 해제했어요. 기본 모습으로 돌아왔어요.' : `${name} 스킨을 장착했어요.`);
       container.querySelector<HTMLButtonElement>(`[data-skin-pet="${petId}"][data-skin-set="${skinId ?? ''}"]`)?.focus();
       return;
     }

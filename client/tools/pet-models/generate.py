@@ -147,6 +147,26 @@ class Pet:
     def ell(self,name,pos,size,color=None,rot=None):
         self.mesh(name,sphere(),pos,color,size,rot)
     def path(self,name,points,radii,color=None):self.mesh(name,tube(points,radii),color=color)
+    # 몸통 표면에 딱 붙인 아주 얇은 무늬 막: rays = 행마다 (시작점, 바깥 방향, 광선 방향) — 광선이 몸통에 처음 닿는 점들을 이어 붙임
+    def decal(self,name,rays,color,lift=.004):
+        import numpy as np
+        b=self.parts[0];bp,bn,bi=b['geo'];c=b['pos']
+        T=np.array([[np.add(bp[k],c) for k in bi[j:j+3]] for j in range(0,len(bi),3)])
+        a,b_,cc=T[:,0],T[:,1],T[:,2];e1=b_-a;e2=cc-a
+        def hit(o,d):
+            o=np.asarray(o,float);d=np.asarray(d,float);d=d/np.linalg.norm(d)
+            pv=np.cross(d,e2);det=(e1*pv).sum(1);ok=np.abs(det)>1e-9;inv=np.where(ok,1/np.where(ok,det,1),0);s_=o-a
+            u=(s_*pv).sum(1)*inv;q=np.cross(s_,e1);v=(d*q).sum(1)*inv;t=(e2*q).sum(1)*inv
+            h=ok&(u>=-1e-6)&(v>=-1e-6)&(u+v<=1+1e-6)&(t>1e-6);i=np.where(h,t,np.inf).argmin();assert h[i]
+            return o+d*t[i]
+        P=[];N=[];idx=[];rows=len(rays);cols=len(rays[0])
+        for row in rays:
+            for o,n,d in row:
+                n=norm(n);q=hit(o,d)+np.multiply(n,lift);P.append(tuple(float(x) for x in q));N.append(tuple(n))
+        for r in range(rows-1):
+            for k in range(cols-1):
+                i0=r*cols+k;idx+=[i0,i0+1,i0+cols+1,i0,i0+cols+1,i0+cols]
+        self.mesh(name,orient(P,N,idx),(0,0,0),color)
     # 몸통: 그림처럼 모서리가 크게 둥근 정육면체
     def body(self,color=None,size=(1.12,1.12,1.0),center=(0,.80,0),r=.28):
         self.box('body',center,size,color,r=r)
@@ -429,11 +449,15 @@ def pet_models():
     p=make('tiger','호랑이','F28A2E');p.body();p.feet();p.eyes(.94,.22);p.round_ears(inner='F5B388',x=.38,size=.14)
     p.ell('muzzle',(0,.56,F-.01),(.37,.27,.06),'EDE4F2')
     p.nose((0,.68,F+.05),(.075,.055,.04),'3E3445');p.smile(.58,F+.05,.07)
-    for z in (-.30,.04):p.band('stripe',(0,1.00,z),(1.135,.76,.15),'3E3445')   # 등 위 굵은 줄 2개 (옆구리 중간까지)
+    # 줄무늬는 두께 있는 띠 대신 몸통 표면에 딱 붙인 얇은 막 (입체감 없이 그린 무늬처럼)
+    def lin(a,b,n):return [a+(b-a)*i/(n-1) for i in range(n)]
+    for z in (-.30,.04):   # 등 위 굵은 줄 2개 (옆구리 중간까지)
+        p.decal('stripe',[[((0,.80,zz),(math.sin(a),math.cos(a),0),(math.sin(a),math.cos(a),0)) for a in lin(-1.88,1.88,73)] for zz in lin(z-.075,z+.075,5)],'3E3445')
+    for s in (-1,1):   # 등 줄 아래 옆구리에 줄 하나 더
+        p.decal('low_stripe',[[((0,.52+.07*v*math.sqrt(max(0,1-u*u)),-.13+.20*u),(s,0,0),(s,0,0)) for u in lin(-1,1,21)] for v in lin(-1,1,7)],'3E3445')
     for s in (-1,1):
-        p.ell('low_stripe',(s*.562,.52,-.13),(.014,.07,.20),'3E3445')   # 등 줄 아래 옆구리에 줄 하나 더
         for y in (.98,.80):p.ell('cheek_stripe',(s*.44,y,.42),(.12,.04,.035),'3E3445',quat((0,1,0),s*.75))   # 얼굴 양옆 무늬
-    p.ell('forehead_stripe',(0,1.32,.36),(.07,.03,.12),'3E3445',quat((1,0,0),-.6))
+    p.decal('forehead_stripe',[[((.07*u*math.sqrt(max(0,1-v*v)),2,.38+.11*v),(0,1,0),(0,-1,0)) for u in lin(-1,1,7)] for v in lin(-1,1,15)],'3E3445')
     p.path('tail',[(.12,.70,-.48),(.16,1.08,-.68),(.12,1.52,-.62)],[.085]*3)
     for y in (.98,1.28):p.ell('tail_stripe',(.145,y,-.665),(.095,.035,.095),'3E3445')
     p.ell('tail_tip',(.12,1.60,-.62),(.13,.13,.13),'EDE4F2');pets.append(p)
