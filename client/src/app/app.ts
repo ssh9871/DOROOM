@@ -169,7 +169,7 @@ export function startApp() {
     }, pets => {
       yardPets = pets.map(yardPetOf);   // 펫 정원 마당: 보유 펫 전체 (장착 펫은 마당에서 빠짐)
       room?.setYardPets(yardPets);
-    });
+    }, cells => showCells(cells));   // P창에서 장비를 셀로 바꾸면 화면 위 셀도 바로 맞춤
     void petWindow.refresh();
     // 상점에서 뽑기·돌보기·스킨 변경 → 펫 목록을 다시 불러와 마이룸·정원 모델까지 맞춤
     const updateEquipment = () => { void petWindow.refresh(); };

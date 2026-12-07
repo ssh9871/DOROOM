@@ -77,10 +77,13 @@ export interface Equipment {
   equipmentId: number; lineCode: string; name: string; slotType: SlotType; grade: Grade;
   statCode: string; statValue: number;
   nextEquipmentId: number | null; mergeCount: number | null; mergeCellCost: number;
+  salvageCell: number;   // 셀로 바꾸면 받는 셀 (노말 10 · 레어 25 · 레전드 60)
   modelUrl: string | null;
   imageUrl?: string;     // 장비 그림 /assets/equipment/equip-{line}-{grade}.svg
 }
 export interface UserEquipment { equipment: Equipment; quantity: number; }
+/** POST /equipments/salvage 결과 */
+export interface SalvageResult { equipmentId: number; quantity: number; gainedCell: number; balance: number; }
 export interface Inventory { items: UserItem[]; equipments: UserEquipment[]; }
 /** 영구 강화 한 종류의 현재 상태. valueBonus 는 현재 단계까지의 누적 효과 (unit 이 PERCENT 면 %, FLAT 이면 수치) */
 export interface StatUpgrade {

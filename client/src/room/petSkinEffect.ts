@@ -103,18 +103,28 @@ function foxfireTexture(scene: Scene) {
   return tex;
 }
 
-/** 안개: 가장자리가 부드럽게 사라지는 둥근 연기 덩어리 */
-function mistTexture(scene: Scene) {
-  const size = 64;
-  const tex = new DynamicTexture('skin-mist', { width: size, height: size }, scene, false);
+/** 구름 안개: 부드러운 원 여러 개를 겹친 몽글몽글한 안개 덩어리 (가장자리는 자연스럽게 사라짐) */
+function fogTexture(scene: Scene, name: string, seed: number) {
+  const size = 128;
+  const tex = new DynamicTexture(name, { width: size, height: size }, scene, false);
   const ctx = tex.getContext() as CanvasRenderingContext2D;
   ctx.clearRect(0, 0, size, size);
-  const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
-  g.addColorStop(0, 'rgba(255,255,255,.9)');
-  g.addColorStop(.5, 'rgba(255,255,255,.45)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
+  let r = seed;
+  const rand = () => { r = (r * 9301 + 49297) % 233280; return r / 233280; };   // 매번 같은 모양
+  // 뭉게구름: 가장자리 둘레에 동글동글한 덩어리를 돌려 붙이고 가운데를 채움 (테두리가 몽실몽실하게 보임)
+  const blob = (x: number, y: number, rad: number, a: number) => {
+    const g = ctx.createRadialGradient(x, y - rad * .15, 0, x, y, rad);
+    g.addColorStop(0, `rgba(255,255,255,${a})`);
+    g.addColorStop(.55, `rgba(255,255,255,${a * .75})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+  };
+  blob(64, 68, 40, .5);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + rand() * .5, d = 26 + rand() * 8;
+    blob(64 + Math.cos(a) * d, 66 + Math.sin(a) * d * .78, 16 + rand() * 9, .55);
+  }
+  for (let i = 0; i < 5; i++) blob(44 + rand() * 40, 48 + rand() * 34, 12 + rand() * 8, .35);
   tex.hasAlpha = true;
   tex.update();
   return tex;
@@ -305,31 +315,41 @@ export function createSkinEffect(scene: Scene) {
   };
   fire.start();
   // 보랏빛 안개: 발밑에 낮게 깔렸다가 뒤로 천천히 퍼지며 옅어짐
+  // 달빛 아래 보라색 안개: 걸으면 몸 뒤로 짙은 보라 안개가 몽글몽글 깔려 천천히 피어오르며 퍼지고(아래 층),
+  // 그 위를 달빛 받은 은은한 연보라 안개가 덮음(위 층) → 지나간 자리에 2초쯤 남아 사라짐
   const mistOrigin = new Vector3();
-  const mist = new ParticleSystem('skin-mist', 70, scene);
-  mist.particleTexture = mistTexture(scene);
-  mist.emitter = mistOrigin;
-  mist.minEmitBox = new Vector3(-.35, .2, -.35);   // 바닥에 파묻혀 잘리지 않게 살짝 띄움
-  mist.maxEmitBox = new Vector3(.35, .28, .35);
-  mist.color1 = new Color4(.58, .36, .84, .6);
-  mist.color2 = new Color4(.42, .26, .66, .42);
-  mist.colorDead = new Color4(.4, .25, .6, 0);
-  mist.minSize = .2;
-  mist.maxSize = .28;
-  mist.minLifeTime = 1.1;
-  mist.maxLifeTime = 1.7;
-  mist.minEmitPower = .15;
-  mist.maxEmitPower = .3;
-  mist.gravity = new Vector3(0, .02, 0);
-  mist.minAngularSpeed = -.4;
-  mist.maxAngularSpeed = .4;
-  mist.minInitialRotation = 0;
-  mist.maxInitialRotation = Math.PI * 2;
-  mist.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-  mist.updateSpeed = 1 / 60;
-  mist.emitRate = 0;
-  mist.addSizeGradient(0, .3); mist.addSizeGradient(1, .6);   // 퍼지며 커짐 (값은 실제 크기)
+  const fogLayer = (name: string, seed: number, cap: number) => {
+    const f = new ParticleSystem(name, cap, scene);
+    f.particleTexture = fogTexture(scene, name + '-tex', seed);
+    f.emitter = mistOrigin;
+    f.minInitialRotation = 0; f.maxInitialRotation = Math.PI * 2;
+    f.minAngularSpeed = -.5; f.maxAngularSpeed = .5;   // 천천히 굴러가며 피어남
+    f.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+    f.updateSpeed = 1 / 60; f.emitRate = 0;
+    return f;
+  };
+  const mist = fogLayer('skin-mist', 7, 120);                     // 아래 층: 짙은 보라 (#7845C5 ~ #38234F)
+  mist.minEmitBox = new Vector3(-.3, .4, -.3); mist.maxEmitBox = new Vector3(.3, .5, .3);
+  mist.addColorGradient(0, new Color4(.47, .27, .77, 0));
+  mist.addColorGradient(.15, new Color4(.47, .27, .77, .85));
+  mist.addColorGradient(.6, new Color4(.36, .2, .58, .6));
+  mist.addColorGradient(1, new Color4(.22, .14, .31, 0));
+  mist.addSizeGradient(0, .45); mist.addSizeGradient(.4, 1.05); mist.addSizeGradient(1, 1.5);   // 뭉게뭉게 부풀어 오름   // 퍼지며 커짐 (실제 크기)
+  mist.minLifeTime = 1.9; mist.maxLifeTime = 2.7;
+  mist.minEmitPower = .12; mist.maxEmitPower = .3;
+  mist.gravity = new Vector3(0, .12, 0);                          // 천천히 피어오름
   mist.start();
+  const sheen = fogLayer('skin-mist-moon', 23, 60);               // 위 층: 달빛 받은 연보라 (#D7C9FF ~ #A176FF)
+  sheen.minEmitBox = new Vector3(-.3, .55, -.3); sheen.maxEmitBox = new Vector3(.3, .75, .3);
+  sheen.addColorGradient(0, new Color4(.84, .79, 1, 0));
+  sheen.addColorGradient(.2, new Color4(.84, .79, 1, .7));
+  sheen.addColorGradient(.7, new Color4(.63, .46, 1, .4));
+  sheen.addColorGradient(1, new Color4(.63, .46, 1, 0));
+  sheen.addSizeGradient(0, .3); sheen.addSizeGradient(.4, .75); sheen.addSizeGradient(1, 1.05);
+  sheen.minLifeTime = 1.3; sheen.maxLifeTime = 2.0;
+  sheen.minEmitPower = .1; sheen.maxEmitPower = .25;
+  sheen.gravity = new Vector3(0, .1, 0);
+  sheen.start();
   // 초승달 가루: 아주 작은 초승달들이 몸 주위에서 많이 생겨 뒤로 흩날리며 빙글빙글 돌다 사라짐
   const spiritOrigin = new Vector3();
   const spirit = new ParticleSystem('skin-crescent', 220, scene);
@@ -381,7 +401,7 @@ export function createSkinEffect(scene: Scene) {
   let kind: SkinEffect | null = null;
   return {
     /** 장착한 스킨의 효과 (null = 끔) */
-    set(next: SkinEffect | null) { kind = next; ps.emitRate = wind.emitRate = fire.emitRate = mist.emitRate = spirit.emitRate = sparks.emitRate = 0; if (kind !== 'foxfire') { orbShow = 0; orbs.forEach(m => m.setEnabled(false)); } },
+    set(next: SkinEffect | null) { kind = next; ps.emitRate = wind.emitRate = fire.emitRate = mist.emitRate = sheen.emitRate = spirit.emitRate = sparks.emitRate = 0; if (kind !== 'foxfire') { orbShow = 0; orbs.forEach(m => m.setEnabled(false)); } },
     /** 매 프레임: 펫 위치·바라보는 방향(라디안)·걷는 중인지 */
     update(position: Vector3, heading: number, moving: boolean) {
       origin.copyFrom(position);
@@ -393,9 +413,12 @@ export function createSkinEffect(scene: Scene) {
       wind.direction1.set(back.x * 1 - back.z * .06, .02, back.z * 1 + back.x * .06);   // 뒤쪽으로 (살짝 퍼짐)
       wind.direction2.set(back.x * 1 + back.z * .06, .08, back.z * 1 - back.x * .06);
       wind.emitRate = kind === 'bamboo' && moving ? 22 : 0;         // 바람은 걸을 때만
-      fireOrigin.copyFrom(position); mistOrigin.copyFrom(position);
-      mist.direction1.set(back.x * .6 - .4, .05, back.z * .6 - .4);
-      mist.direction2.set(back.x * .6 + .4, .15, back.z * .6 + .4);
+      fireOrigin.copyFrom(position);
+      mistOrigin.copyFrom(position).addInPlace(back.scale(.35));     // 안개는 몸 뒤쪽에서
+      mist.direction1.set(back.x * .7 - .35, .05, back.z * .7 - .35);
+      mist.direction2.set(back.x * .7 + .35, .2, back.z * .7 + .35);
+      sheen.direction1.set(back.x * .6 - .3, .1, back.z * .6 - .3);
+      sheen.direction2.set(back.x * .6 + .3, .3, back.z * .6 + .3);
       fire.emitRate = kind === 'foxfire' && moving ? 18 : 0;
       // 여우불 3개: 걸을 때 나타나 몸 주위를 돌고, 멈추면 서서히 사라짐
       const now = performance.now(), dt = Math.min(.1, (now - (lastT || now)) / 1000); lastT = now;
@@ -409,7 +432,8 @@ export function createSkinEffect(scene: Scene) {
         m.scaling.set(orbShow * flick, orbShow * flick * (1 + Math.sin(orbAngle * 9 + i) * .06), 1);
         m.visibility = orbShow;
       });
-      mist.emitRate = kind === 'foxfire' && moving ? 26 : 0;
+      mist.emitRate = kind === 'foxfire' && moving ? 36 : 0;
+      sheen.emitRate = kind === 'foxfire' && moving ? 14 : 0;
       spiritOrigin.copyFrom(position);
       spiritOrigin.addInPlace(back.scale(.25));                     // 몸 뒤쪽에서 시작
       spirit.direction1.set(back.x - .6, .4, back.z - .6);           // 뒤쪽으로 넓게 흩날림
@@ -420,7 +444,7 @@ export function createSkinEffect(scene: Scene) {
       sparks.emitRate = kind === 'foxfire' && moving ? 18 : 0;
     },
     /** 펫이 없거나 일시정지: 새 잎은 그만 (남은 잎은 자연스럽게 떨어짐) */
-    stop() { ps.emitRate = wind.emitRate = fire.emitRate = mist.emitRate = spirit.emitRate = sparks.emitRate = 0; orbShow = 0; orbs.forEach(m => m.setEnabled(false)); },
-    dispose() { ps.dispose(); wind.dispose(); fire.dispose(); mist.dispose(); spirit.dispose(); sparks.dispose(); orbs.forEach(m => m.dispose()); orbMat.dispose(); },
+    stop() { ps.emitRate = wind.emitRate = fire.emitRate = mist.emitRate = sheen.emitRate = spirit.emitRate = sparks.emitRate = 0; orbShow = 0; orbs.forEach(m => m.setEnabled(false)); },
+    dispose() { ps.dispose(); wind.dispose(); fire.dispose(); mist.dispose(); sheen.dispose(); spirit.dispose(); sparks.dispose(); orbs.forEach(m => m.dispose()); orbMat.dispose(); },
   };
 }
