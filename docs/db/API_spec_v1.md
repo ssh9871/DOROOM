@@ -152,8 +152,8 @@ addEquipment(client, userId, equipmentId, qty)
 
 | API | 설명 | 요청 → 응답 data |
 | --- | --- | --- |
-| GET /equipments | 장비 도감 (등급별 수치·합치기 조건) | → Equipment[] |
-| POST /equipments/merge | 같은 장비 n개 + 셀 → 다음 등급 | {equipmentId} → {consumed: UserEquipment, created: UserEquipment, balance} |
+| GET /equipments | 장비 도감 (등급별 수치·셀로 바꿀 때 받는 셀) ✅ 구현 | → Equipment[] |
+| POST /equipments/salvage | 셀로 바꾸기: 가방의 장비 n개 → 등급별 셀 (12/7, 합치기 대신) ✅ 구현 | {equipmentId, quantity?=1} → {equipmentId, quantity(남은 개수), gainedCell, balance} |
 | PUT /pets/:userPetId/equipments/:slotNo | 장착 (교체 포함) | {equipmentId} → PetDetail |
 | DELETE /pets/:userPetId/equipments/:slotNo | 해제 | → PetDetail |
 | GET /stat-upgrades | 영구 강화 현황 (8종: 펫용 4 + 미니게임용 4) ✅ 구현 | → StatUpgrade[] |
@@ -174,7 +174,7 @@ addEquipment(client, userId, equipmentId, qty)
 **서버 처리 메모**
 - 장착: pet_grade_rule.equip_slot_count로 슬롯 해금 검사 → 안 열렸으면 SLOT_LOCKED. slotNo와 slotType은 1=HEAD, 2=BODY, 3=ACCESSORY 고정 [가정]
 - 장착된 장비는 인벤토리 수량에서 빠지지 않음 (수량은 보유, 장착은 참조). 한 장비를 여러 펫에 동시 장착 가능 [가정]
-- merge: user_equipment −merge_count → addCell(−, EQUIP_MERGE) → next_equipment_id 수량 +1
+- ~~merge~~ (12/7 폐지) → salvage: useEquipment(−quantity, 가방에서만 — 펫이 끼고 있는 건 빼야 함) → addCell(+salvage_cell×quantity, EQUIP_SALVAGE, ref=equipment_id). salvage_cell: 노말 10 · 레어 25 · 레전드 60 (마이그레이션 125·126)
 
 ---
 
@@ -285,7 +285,8 @@ interface Equipment {
   equipmentId: number; lineCode: string; name: string;
   slotType: "HEAD" | "BODY" | "ACCESSORY"; grade: Grade;
   statCode: string; statValue: number;
-  nextEquipmentId: number | null; mergeCount: number | null; mergeCellCost: number;
+  nextEquipmentId: number | null; mergeCount: number | null; mergeCellCost: number;   // 합치기용 (12/7 이후 안 씀)
+  salvageCell: number;   // 셀로 바꾸면 받는 셀
   modelUrl: string | null;
 }
 interface UserEquipment { equipment: Equipment; quantity: number; }

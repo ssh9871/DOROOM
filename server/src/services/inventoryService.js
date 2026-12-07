@@ -29,7 +29,7 @@ export async function addEquipment(client, userId, equipmentId, qty = 1) {
     [userId, equipmentId, qty]);
 }
 
-/** 장비 수량 -qty (합치기용). 부족하면 NOT_ENOUGH_ITEM */
+/** 장비 수량 -qty (장착·셀로 바꾸기). 부족하면 NOT_ENOUGH_ITEM */
 export async function useEquipment(client, userId, equipmentId, qty = 1) {
   const { rows } = await client.query(
     'SELECT quantity FROM user_equipment WHERE user_id = $1 AND equipment_id = $2 FOR UPDATE', [userId, equipmentId]);
@@ -46,7 +46,7 @@ const itemDto = (r) => ({
 const equipmentDto = (r) => ({
   equipmentId: r.equipment_id, lineCode: r.line_code, name: r.name, slotType: r.slot_type, grade: r.grade,
   statCode: r.stat_code, statValue: r.stat_value, nextEquipmentId: r.next_equipment_id,
-  mergeCount: r.merge_count, mergeCellCost: r.merge_cell_cost, modelUrl: r.model_url,
+  mergeCount: r.merge_count, mergeCellCost: r.merge_cell_cost, salvageCell: r.salvage_cell ?? 0, modelUrl: r.model_url,
   imageUrl: `/assets/equipment/equip-${String(r.line_code).toLowerCase()}-${String(r.grade).toLowerCase()}.png`,   // 장비 도감 이미지
 });
 

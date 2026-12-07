@@ -2345,6 +2345,24 @@ body.leaderboard-open { overflow: hidden; }
 .gear-take { padding:5px 10px; border:1px solid #2f5d8f; border-radius:8px; background:#16304f; color:#cfe6ff; font-size:12px; font-weight:700; cursor:pointer }
 .gear-take:hover:not(:disabled) { filter:brightness(1.2) }
 .gear-take:disabled { opacity:.45; cursor:not-allowed }
+/* P창 장비: 셀로 바꾸기 (창규 12/7) */
+.gear-salvage { flex-shrink:0; margin-top:10px; padding:10px 12px; border:1px solid #3b3424; border-radius:12px; background:#1f1c15 }
+.gear-salvage > p { margin:0 0 8px; color:#e9d8a8; font-size:13px; font-weight:700 }
+.gear-salvage > p small { margin-left:6px; color:#a3977a; font-weight:400 }
+.gear-salvage .gear-salvage-note { margin:0; color:#a3977a; font-size:12px; font-weight:400 }
+.gear-salvage-row { display:flex; gap:8px }
+.gear-salvage-qty { display:flex; align-items:center; flex-shrink:0; border:1px solid #6b5a2a; border-radius:10px; background:#2e2614; overflow:hidden }
+.gear-salvage-qty button { display:grid; place-items:center; width:36px; height:40px; border:0; background:transparent; color:#f4e3b2; cursor:pointer }
+.gear-salvage-qty button svg { width:16px; height:16px }
+.gear-salvage-qty button:hover:not(:disabled) { background:#3d321a }
+.gear-salvage-qty button:disabled { opacity:.35; cursor:not-allowed }
+.gear-salvage-qty output { min-width:44px; text-align:center; color:#fff3cf; font-size:15px; font-weight:700 }
+.gear-salvage-qty output small { margin-left:1px; color:#a3977a; font-size:11px; font-weight:600 }
+.gear-salvage-button { flex:1; min-height:40px; padding:6px 10px; border:1px solid #6b5a2a; border-radius:10px; background:#2e2614; color:#f4e3b2; font-size:13px; font-weight:700; cursor:pointer }
+.gear-salvage-button b { color:#ffd56a }
+.gear-salvage-button:hover:not(:disabled) { filter:brightness(1.2) }
+.gear-salvage-button.is-asking { border-color:#e0a21b; background:#5a3f0a; color:#fff3cf }
+.gear-salvage-button:disabled { opacity:.45; cursor:not-allowed }
 .pet-gear-row { display:flex; align-items:center; gap:8px; margin:-6px 0 16px }
 .pet-gear-row span { color:#929fa4; font-size:12px; margin-right:2px }
 .pet-gear-mini { display:grid; place-items:center; width:40px; height:40px; border:1px dashed #3a4647; border-radius:10px; background:#161a1a; font-style:normal; font-size:14px }

@@ -81,7 +81,7 @@ function renderSkin(skin: PetSkin, balance: number | null, pending: number | nul
   const locked = skin.userPetId === null;
   const short = !skin.owned && balance !== null && balance < skin.priceCell;
   const off = pending !== null;
-  const state = locked ? '아직 못 만난 펫' : skin.equipped ? '입고 있어요' : skin.owned ? '가지고 있어요' : '';
+  const state = locked ? '아직 못 만난 펫' : skin.equipped ? '장착하고 있어요' : skin.owned ? '가지고 있어요' : '';
   const button = locked
     ? `<button class="shop-buy" disabled><span>펫을 먼저 만나야 해요</span></button>`
     : !skin.owned
@@ -89,8 +89,8 @@ function renderSkin(skin: PetSkin, balance: number | null, pending: number | nul
            aria-label="${name}, ${skin.priceCell}셀 · ${pending === skin.skinId ? '구매 중' : '구매'}${short ? ' (보유 셀 부족)' : ''}">
            <span class="shop-buy-price">${shopCell}${skin.priceCell.toLocaleString()}</span><span>${pending === skin.skinId ? '구매 중…' : '구매'}</span></button>`
       : skin.equipped
-        ? `<button class="skin-toggle is-on" data-skin-off="${skin.userPetId}" data-skin-id="${skin.skinId}" ${off ? 'disabled' : ''}>벗기기</button>`
-        : `<button class="skin-toggle" data-skin-on="${skin.skinId}" data-skin-pet="${skin.userPetId}" ${off ? 'disabled' : ''}>입히기</button>`;
+        ? `<button class="skin-toggle is-on" data-skin-off="${skin.userPetId}" data-skin-id="${skin.skinId}" ${off ? 'disabled' : ''}>해제하기</button>`
+        : `<button class="skin-toggle" data-skin-on="${skin.skinId}" data-skin-pet="${skin.userPetId}" ${off ? 'disabled' : ''}>장착하기</button>`;
   return `<article class="shop-item skin-item${locked ? ' is-locked' : ''}${skin.equipped ? ' is-equipped' : ''}" aria-labelledby="skin-${skin.skinId}">
     <div class="shop-item-art skin-art">${skin.imageUrl ? `<img src="${skin.imageUrl}" alt="" loading="lazy"/>` : ''}${skin.equipped ? '<b class="skin-badge">착용 중</b>' : ''}</div>
     <div class="shop-item-info">
@@ -461,7 +461,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     busy = false; refresh();
     panel.querySelector<HTMLButtonElement>(focusSelector)?.focus();
   };
-  // 스킨 사기·입히기·벗기기 → 목록·잔액·펫을 다시 맞추고 마이룸에도 알림
+  // 스킨 사기·장착하기·해제하기 → 목록·잔액·펫을 다시 맞추고 마이룸에도 알림
   const skinAct = async (button: HTMLButtonElement) => {
     if (skinPending !== null || busy || buying !== null) return;
     const skinId = Number(button.dataset.skinBuy ?? button.dataset.skinOn ?? button.dataset.skinId);
@@ -478,13 +478,13 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       if (button.dataset.skinBuy) {
         const bought = await buySkin(skinId);
         balance = bought.balance; pet = bought.pet;
-        result.textContent = `${skin.name} 스킨을 샀어요. ${pet.nickname ?? pet.species.name}에게 입혔어요.`;
+        result.textContent = `${skin.name} 스킨을 사서 ${pet.nickname ?? pet.species.name}에게 장착했어요.`;
       } else if (button.dataset.skinOn) {
         pet = await setPetSkin(Number(button.dataset.skinPet), skinId);
-        result.textContent = `${pet.nickname ?? pet.species.name}에게 ${skin.name} 스킨을 입혔어요.`;
+        result.textContent = `${pet.nickname ?? pet.species.name}에게 ${skin.name} 스킨을 장착했어요.`;
       } else {
         pet = await setPetSkin(Number(button.dataset.skinOff), null);
-        result.textContent = `${pet.nickname ?? pet.species.name}의 스킨을 벗겼어요. 기본 모습으로 돌아왔어요.`;
+        result.textContent = `${pet.nickname ?? pet.species.name}의 스킨을 해제했어요. 기본 모습으로 돌아왔어요.`;
       }
       result.dataset.state = 'success';
       myPets = myPets.map(p => p.userPetId === pet.userPetId ? pet : p);
