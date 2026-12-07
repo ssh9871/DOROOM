@@ -1,5 +1,5 @@
 // 🟩 펫 창(P) API  담당: 창규
-import type { Item, Pet, PetDetail, PetGear } from '../../../shared/types';
+import type { Item, Pet, PetDetail, PetGear, SalvageResult } from '../../../shared/types';
 import { authRequest } from './shop';
 
 export const getMyPets = () => authRequest<Pet[]>('/pets');
@@ -22,3 +22,6 @@ export const patPet = (userPetId: number) => authRequest<Pet>(`/pets/${userPetId
 export const usePetPotion = (userPetId: number, itemId: number, quantity = 1) =>
   authRequest<Pet>(`/pets/${userPetId}/use-potion`, { method: 'POST', body: JSON.stringify({ itemId, quantity }) });
 export const evolvePet = (userPetId: number) => authRequest<Pet>(`/pets/${userPetId}/evolve`, { method: 'POST' });
+// 장비 셀로 바꾸기: 가방에 있는 장비 quantity개 → 등급별 셀 (노말 10 · 레어 25 · 레전드 60)
+export const salvageEquipment = (equipmentId: number, quantity = 1) =>
+  authRequest<SalvageResult>('/equipments/salvage', { method: 'POST', body: JSON.stringify({ equipmentId, quantity }) });

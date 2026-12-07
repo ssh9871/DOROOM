@@ -3,9 +3,10 @@
 // [장비] 탭: 대표 펫의 장비 칸(등급만큼 열림: 노말 1 · 레어 2 · 레전드 3) + 장비 도감. 칸 종류는 자유,
 //            한 펫에 같은 종류는 하나만, 끼우면 가방에서 1개 빠지고 빼면 돌아온다 (서버 규칙과 같음).
 import type { Equipment, GachaPool, Grade, Pet, PetDetail, PetGear, PetSkin, PetSpecies } from '../../../shared/types';
+import { skinEffectOf } from '../room/petSkinEffect';
 import { getGachaPools, getInventory } from '../api/shop';
 import { peekDemoPick, setDemoPick } from '../pets/demoPick';
-import { equipToPet, getMyPets, getPetDetail, getPetGear, setRepresentativePet, unequipFromPet } from '../api/pets';
+import { equipToPet, getMyPets, getPetDetail, getPetGear, salvageEquipment, setRepresentativePet, unequipFromPet } from '../api/pets';
 import { getSkins, setPetSkin } from '../api/skins';
 import { PLAYER } from '../game/config';
 
@@ -54,14 +55,15 @@ export const roomPetOf = (pet: Pet | undefined) => pet
       modelPath: pet.skin?.modelUrl ? pet.skin.modelUrl.replace(/^\/assets\//, '')
         : pet.species.code && modelCodes.has(pet.species.code) ? `pet/pet-${pet.species.code}.glb` : null,
       imageUrl: pet.skin?.imageUrl ?? pet.species.imageUrl ?? null,
-      height: pet.skin?.modelHeight ?? ((pet.species.code && modelHeight[pet.species.code]) || undefined) }
+      height: pet.skin?.modelHeight ?? ((pet.species.code && modelHeight[pet.species.code]) || undefined),
+      effect: skinEffectOf(pet.skin?.code) }   // 🟩 스킨 장착 효과 (무술가 판다: 대나무 잎)
   : null;
 
 /** 펫 정원 마당에서 돌아다닐 펫 정보 (등급별 구역: 레전드 성역 · 레어 별빛 정원 · 노말 그 밖) */
 export const yardPetOf = (pet: Pet) => ({ ...roomPetOf(pet)!, id: String(pet.userPetId), grade: pet.species.grade });
 
 export function createPetWindow(container: HTMLElement, onRepresentativeChange: (pet: Pet | undefined) => void,
-                                onPetsLoaded?: (pets: Pet[]) => void) {
+                                onPetsLoaded?: (pets: Pet[]) => void, onBalance?: (cells: number) => void) {
   let tab: Tab = 'pet';
   let renderedTab: Tab | null = null;   // 마지막으로 그린 탭 (스크롤 유지용 — 컨테이너에 data-tab 을 달면 탭 버튼으로 오인됨)
   let slots: Slot[] = [];
@@ -73,8 +75,10 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   let gearSelected: number | null = null;   // equipmentId
   let gearSlot: number | null = null;       // 장비 탭에서 고른 칸 번호 (없으면 자동)
   let busy = false;
+  let salvageAsk: { id: number; qty: number } | null = null;   // 셀로 바꾸기: 한 번 더 눌러야 실제로 바꿈
+  const salvageCount = new Map<number, number>();   // 장비별로 고른 바꿀 개수 (기본 1개)
   let message = '';
-  let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 입히기·벗기기)
+  let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 장착하기·해제하기)
   let failed = false;
 
   // ── 펫 탭 ───────────────────────────────────────────────
@@ -193,6 +197,27 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     return gearDetailOf(entry);
   };
 
+  /** 셀로 바꾸기: 가방에 있는 장비만 (펫이 끼고 있는 건 빼야 바꿀 수 있음). −/+로 개수를 정하고, 누르면 확인 → 한 번 더 누르면 바꿈 */
+  const salvageBox = (eq: Equipment, qty: number) => {
+    const each = eq.salvageCell ?? 0;
+    if (!each) return '';
+    if (qty <= 0) return `<div class="gear-salvage"><p>셀로 바꾸기 <small>1개에 ${each}셀</small></p><p class="gear-salvage-note">가방에 있는 장비만 바꿀 수 있어요. 펫이 끼고 있으면 먼저 빼주세요.</p></div>`;
+    const n = Math.min(qty, Math.max(1, salvageCount.get(eq.equipmentId) ?? 1));
+    const asking = salvageAsk?.id === eq.equipmentId && salvageAsk.qty === n;
+    const minus = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    const plus = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    return `<div class="gear-salvage"><p>셀로 바꾸기 <small>1개에 ${each}셀 · 가방 ${qty}개</small></p>
+        <div class="gear-salvage-row">
+          <div class="gear-salvage-qty" role="group" aria-label="바꿀 개수">
+            <button type="button" data-salvage-step="-1" data-salvage-eq="${eq.equipmentId}" aria-label="1개 줄이기" ${busy || n <= 1 ? 'disabled' : ''}>${minus}</button>
+            <output aria-live="polite">${n}<small>개</small></output>
+            <button type="button" data-salvage-step="1" data-salvage-eq="${eq.equipmentId}" aria-label="1개 늘리기" ${busy || n >= qty ? 'disabled' : ''}>${plus}</button>
+          </div>
+          <button class="gear-salvage-button${asking ? ' is-asking' : ''}" data-salvage="${eq.equipmentId}" data-salvage-qty="${n}" ${busy ? 'disabled' : ''}>
+            ${asking ? `한 번 더 누르면 바꿔요 <b>+${(each * n).toLocaleString()}셀</b>` : `${n}개 바꾸기 <b>+${(each * n).toLocaleString()}셀</b>`}</button>
+        </div></div>`;
+  };
+
   const gearDetailOf = ({ equipment: eq, qty }: GearEntry) => {
     const onSlot = equippedSlotOf(eq.equipmentId);
     const worn = wornBy(eq.equipmentId);
@@ -230,6 +255,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
         ${wornList}
         <p class="pet-description">${have ? '끼우면 가방에서 1개 빠지고, 빼면 다시 돌아와요.' : '아직 없는 장비예요. 상점의 장비 뽑기에서 만들 수 있어요.'}</p>
         ${button}
+        ${salvageBox(eq, qty)}
         <p class="pet-window-message" role="status">${escapeHtml(message)}</p>
       </section>`;
   };
@@ -331,7 +357,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   container.addEventListener('click', async event => {
     const target = event.target as HTMLElement;
     const tabBtn = target.closest<HTMLElement>('[data-tab]');
-    if (tabBtn) { tab = tabBtn.dataset.tab as Tab; message = ''; render(); return; }
+    if (tabBtn) { tab = tabBtn.dataset.tab as Tab; salvageAsk = null; message = ''; render(); return; }
     const card = target.closest<HTMLElement>('[data-species]');
     if (card) {
       selected = Number(card.dataset.species);
@@ -340,7 +366,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
       message = ''; render(); return;
     }
     const gearCard = target.closest<HTMLElement>('[data-gear]');
-    if (gearCard) { gearSelected = Number(gearCard.dataset.gear); message = ''; render(); return; }
+    if (gearCard) { gearSelected = Number(gearCard.dataset.gear); salvageAsk = null; message = ''; render(); return; }
     const slotBtn = target.closest<HTMLElement>('[data-gear-slot]');
     if (slotBtn) {
       const no = Number(slotBtn.dataset.gearSlot);
@@ -377,12 +403,35 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
       await act(() => unequipFromPet(petId, slotNo), `${slotNo}번 칸 장비를 빼서 가방에 넣었어요.`);
       return;
     }
+    const step = target.closest<HTMLElement>('[data-salvage-step]');
+    if (step) {
+      const id = Number(step.dataset.salvageEq), have = gear.find(g => g.equipment.equipmentId === id)?.qty ?? 0;
+      salvageCount.set(id, Math.min(have, Math.max(1, (salvageCount.get(id) ?? 1) + Number(step.dataset.salvageStep))));
+      salvageAsk = null; message = ''; render();
+      container.querySelector<HTMLElement>(`[data-salvage-step="${step.dataset.salvageStep}"]`)?.focus();
+      return;
+    }
+    const salv = target.closest<HTMLElement>('[data-salvage]');
+    if (salv) {
+      const id = Number(salv.dataset.salvage), qty = Number(salv.dataset.salvageQty);
+      if (salvageAsk?.id !== id || salvageAsk.qty !== qty) { salvageAsk = { id, qty }; message = ''; render(); return; }   // 첫 번째 누름: 확인
+      salvageAsk = null; salvageCount.delete(id);
+      const eq = gear.find(g => g.equipment.equipmentId === id)?.equipment;
+      let done = '';
+      await act(async () => {
+        const r = await salvageEquipment(id, qty);
+        done = `${eq ? `${eq.name} ${gradeLabel[eq.grade]}` : '장비'} ${qty}개를 ${r.gainedCell.toLocaleString()}셀로 바꿨어요. (보유 ${r.balance.toLocaleString()}셀)`;
+        onBalance?.(r.balance);
+      }, '');
+      if (done) { message = done; render(); }
+      return;
+    }
     const skinBtn = target.closest<HTMLButtonElement>('[data-skin-pet]');
     if (skinBtn) {
       if (skinBtn.getAttribute('aria-pressed') === 'true') return;   // 이미 그 모습
       const petId = Number(skinBtn.dataset.skinPet), skinId = skinBtn.dataset.skinSet ? Number(skinBtn.dataset.skinSet) : null;
       const name = skins.find(k => k.skinId === skinId)?.name;
-      await act(() => setPetSkin(petId, skinId), skinId === null ? '스킨을 벗겼어요. 기본 모습으로 돌아왔어요.' : `${name} 스킨을 입혔어요.`);
+      await act(() => setPetSkin(petId, skinId), skinId === null ? '스킨을 해제했어요. 기본 모습으로 돌아왔어요.' : `${name} 스킨을 장착했어요.`);
       container.querySelector<HTMLButtonElement>(`[data-skin-pet="${petId}"][data-skin-set="${skinId ?? ''}"]`)?.focus();
       return;
     }

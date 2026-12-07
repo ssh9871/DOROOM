@@ -12,6 +12,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { GlowLayer } from '@babylonjs/core/Layers/glowLayer';
 import { loadModel } from './model';
 import { buildPetRoom } from './petRoomDecor';
+import { createSkinEffect, type SkinEffect } from './petSkinEffect';
 import { airborne, blocked, flatWorld, nearShop, petRadius, nearPortal, portalPosition, roomLimit, stepFollowing, stepMotion, type Motion } from './movement';
 import { petRoomLayout } from './petRoomMap';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -24,7 +25,7 @@ import type { YardPet } from './petYard';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 
 /** 마이룸에서 따라다니는 펫. 3D 모델(modelPath)이 있으면 그걸, 없으면 그림(imageUrl)을 세워서 보여준다. */
-export type RoomPet = { id?: string; name: string; modelPath?: string | null; imageUrl?: string | null; height?: number };   // id: userPetId, height: 모델 전체 높이 (기본 .75)
+export type RoomPet = { id?: string; name: string; modelPath?: string | null; imageUrl?: string | null; height?: number; effect?: SkinEffect | null };   // id: userPetId, height: 모델 전체 높이 (기본 .75), effect: 스킨 효과
 
 
 export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, loading: HTMLElement, options: {
@@ -139,6 +140,7 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   let actor: Awaited<ReturnType<typeof loadModel>> | undefined;
   let animation = '';
   const resetKeys = () => { keys.clear(); jumpRequested = false; };
+  const skinEffect = createSkinEffect(scene);   // 🟩 스킨 장착 효과 (창규)
   const clearPet = (model: Companion) => {
     model.container.meshes.forEach(mesh => shadows.removeShadowCaster(mesh));
     model.container.dispose();
@@ -146,6 +148,7 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
   };
   const setPet = async (pet: RoomPet | null) => {
     const version = ++petVersion;
+    skinEffect.set(pet?.effect ?? null);   // 🟩 스킨 효과 (창규)
     if (companion) { clearPet(companion); companion = undefined; }
     companionGait = null;
     companionAnimation = '';
@@ -255,6 +258,7 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
       camera.setTarget(cameraTarget);
       options.portalHint.hidden = paused || !nearPortal(motion, layout.portal, world);
       options.shopHint.hidden = paused || !options.petRoom || !nearShop(motion, layout.shop, world);
+      if (!companion || paused) skinEffect.stop();
       if (companion && !paused) {
         const position = companion.actor.position;
         // 장애물에 막혀 너무 멀어지면 플레이어 곁으로 바로 옵니다.
@@ -266,6 +270,7 @@ export function createRoom(canvas: HTMLCanvasElement, nameTag: HTMLElement, load
         else if (moving && !companion.container.animationGroups.length) position.y += Math.abs(Math.sin(performance.now() / 1000 * 11)) * .08;
         if (moving) companion.actor.rotation.y = Math.atan2(motion.x - position.x, motion.z - position.z);
         if (moving) companion.face?.(motion.x - position.x);
+        skinEffect.update(position, companion.actor.rotation.y, moving);
         const nextPetAnimation = moving ? 'Walk' : 'Idle';
         if (nextPetAnimation !== companionAnimation) {
           companion.container.animationGroups.forEach(group => group.stop());

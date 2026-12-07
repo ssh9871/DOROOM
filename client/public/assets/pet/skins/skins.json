@@ -5,7 +5,7 @@
   {
    "code": "dog-shiba",
    "species": "dog",
-   "name": "블랙탄 시바견",
+   "name": "시바견",
    "model": "/assets/pet/skins/pet-dog.glb",
    "image": "/assets/pets/skins/pet-dog.png",
    "modelHeight": 0.8
@@ -21,7 +21,7 @@
   {
    "code": "lion-silver",
    "species": "lion",
-   "name": "은빛 갈기 백사자",
+   "name": "백사자",
    "model": "/assets/pet/skins/pet-lion.glb",
    "image": "/assets/pets/skins/pet-lion.png",
    "modelHeight": 0.91
@@ -29,7 +29,7 @@
   {
    "code": "elephant-india",
    "species": "elephant",
-   "name": "인도 장식 코끼리",
+   "name": "인도 코끼리",
    "model": "/assets/pet/skins/pet-elephant.glb",
    "image": "/assets/pets/skins/pet-elephant.png",
    "modelHeight": 0.69
@@ -64,7 +64,7 @@
    "name": "불꽃 병아리",
    "model": "/assets/pet/skins/pet-chick.glb",
    "image": "/assets/pets/skins/pet-chick.png",
-   "modelHeight": 1.06
+   "modelHeight": 1.0
   },
   {
    "code": "bee-queen",
@@ -96,12 +96,12 @@
    "name": "열대 앵무새",
    "model": "/assets/pet/skins/pet-parrot.glb",
    "image": "/assets/pets/skins/pet-parrot.png",
-   "modelHeight": 0.8
+   "modelHeight": 0.82
   },
   {
    "code": "boar-fire",
    "species": "boar",
-   "name": "파이어 보어",
+   "name": "불꽃 멧돼지",
    "model": "/assets/pet/skins/pet-boar.glb",
    "image": "/assets/pets/skins/pet-boar.png",
    "modelHeight": 0.89
@@ -112,7 +112,7 @@
    "name": "저팔계",
    "model": "/assets/pet/skins/pet-pig.glb",
    "image": "/assets/pets/skins/pet-pig.png",
-   "modelHeight": 0.77
+   "modelHeight": 0.72
   },
   {
    "code": "cow-crystal",
@@ -152,7 +152,7 @@
    "name": "잠꾸러기 코알라",
    "model": "/assets/pet/skins/pet-koala.glb",
    "image": "/assets/pets/skins/pet-koala.png",
-   "modelHeight": 0.89
+   "modelHeight": 1.02
   },
   {
    "code": "beaver-pink",
@@ -160,7 +160,7 @@
    "name": "분홍 비버",
    "model": "/assets/pet/skins/pet-beaver.glb",
    "image": "/assets/pets/skins/pet-beaver.png",
-   "modelHeight": 0.8
+   "modelHeight": 0.77
   },
   {
    "code": "fish-bluetang",
@@ -176,20 +176,20 @@
    "name": "노란 애벌레",
    "model": "/assets/pet/skins/pet-caterpillar.glb",
    "image": "/assets/pets/skins/pet-caterpillar.png",
-   "modelHeight": 0.89
+   "modelHeight": 0.9
   },
   {
    "code": "panda-martial",
    "species": "panda",
-   "name": "삿갓 무술가 판다",
+   "name": "무술가 판다",
    "model": "/assets/pet/skins/pet-panda.glb",
    "image": "/assets/pets/skins/pet-panda.png",
-   "modelHeight": 0.84
+   "modelHeight": 0.87
   },
   {
    "code": "gumiho-dark",
    "species": "gumiho",
-   "name": "어둠 구미호",
+   "name": "월하 구미호",
    "model": "/assets/pet/skins/pet-gumiho.glb",
    "image": "/assets/pets/skins/pet-gumiho.png",
    "modelHeight": 1.1
