@@ -31,7 +31,7 @@ router.post('/start', wrap(async (req, res) => {
   ok(res, result, 201);
 }));
 
-// POST /game/:runId/finish {survivalMs, killCount, reachedWave, cleared, reviveUsed} → GameResult
+// POST /game/:runId/finish {survivalMs, killCount, reachedWave, cleared} → GameResult
 //   같은 runId 재요청 → 저장된 결과 그대로 (replayed: true), 보상 중복 없음
 router.post('/:runId/finish', wrap(async (req, res) => {
   const runId = runIdOf(req);

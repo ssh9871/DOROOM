@@ -11,6 +11,7 @@ import { getPetCombatStats, listPets, setRepresentative } from '../services/petS
 import { getPetDetail, equipToPet, unequipFromPet, listPetGear } from '../services/petEquipmentService.js';
 import { feedPet, patPet, usePotion, evolvePet } from '../services/petCareService.js';
 import { setPetSkin } from '../services/skinService.js';
+import { previewExpTransfer, transferExp } from '../services/expTransferService.js';
 // import { addCell } from '../services/cellService.js';
 // import { addItem, useItem, addEquipment, useEquipment, getInventory } from '../services/inventoryService.js';
 
@@ -37,6 +38,10 @@ const slotNoOf = (req) => {
   return slotNo;
 };
 // 내 펫 전부의 장비 칸 (창규) → PetGear[]  ※ '/:userPetId' 보다 먼저 있어야 함
+// 경험치 전승 미리 보기 (창규, 12/10): ?fromUserPetId&toUserPetId → ExpTransferPreview  ('/:userPetId' 보다 먼저 둬야 함)
+router.get('/transfer-exp/preview', wrap(async (req, res) => {
+  ok(res, await previewExpTransfer(pool, req.userId, req.query.fromUserPetId, req.query.toUserPetId));
+}));
 router.get('/equipments', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   ok(res, await listPetGear(pool, req.userId));
@@ -67,7 +72,10 @@ router.post('/:userPetId/use-potion', wrap(async (req, res) => {
 router.post('/:userPetId/evolve', wrap(async (req, res) => {
   ok(res, await withTransaction(client => evolvePet(client, req.userId, petIdOf(req))));
 }));
-router.post('/transfer-exp', todo);
+// 경험치 전승 (창규, 12/10): {fromUserPetId, toUserPetId} → {from: Pet, to: Pet, transfer: ExpTransfer}
+router.post('/transfer-exp', wrap(async (req, res) => {
+  ok(res, await withTransaction(client => transferExp(client, req.userId, req.body?.fromUserPetId, req.body?.toUserPetId)));
+}));
 // PUT /pets/:userPetId/skin {skinId | null} → Pet   산 스킨 끼기·벗기 (창규)
 router.put('/:userPetId/skin', wrap(async (req, res) => {
   const raw = req.body?.skinId;
