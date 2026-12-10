@@ -1,5 +1,5 @@
 // 🟩 펫 창(P) API  담당: 창규
-import type { Item, Pet, PetDetail, PetGear, SalvageResult } from '../../../shared/types';
+import type { ExpTransferPreview, ExpTransferResult, Item, Pet, PetDetail, PetGear, SalvageResult } from '../../../shared/types';
 import { authRequest } from './shop';
 
 export const getMyPets = () => authRequest<Pet[]>('/pets');
@@ -22,6 +22,11 @@ export const patPet = (userPetId: number) => authRequest<Pet>(`/pets/${userPetId
 export const usePetPotion = (userPetId: number, itemId: number, quantity = 1) =>
   authRequest<Pet>(`/pets/${userPetId}/use-potion`, { method: 'POST', body: JSON.stringify({ itemId, quantity }) });
 export const evolvePet = (userPetId: number) => authRequest<Pet>(`/pets/${userPetId}/evolve`, { method: 'POST' });
+// 경험치 전승: from 펫이 모은 경험치 전부 → to 펫 (같은 등급·윗등급만, from 은 Lv.1·0단계로). preview 는 DB를 안 바꿈
+export const previewExpTransfer = (fromUserPetId: number, toUserPetId: number) =>
+  authRequest<ExpTransferPreview>(`/pets/transfer-exp/preview?fromUserPetId=${fromUserPetId}&toUserPetId=${toUserPetId}`);
+export const transferPetExp = (fromUserPetId: number, toUserPetId: number) =>
+  authRequest<ExpTransferResult>('/pets/transfer-exp', { method: 'POST', body: JSON.stringify({ fromUserPetId, toUserPetId }) });
 // 장비 셀로 바꾸기: 가방에 있는 장비 quantity개 → 등급별 셀 (노말 10 · 레어 25 · 레전드 60)
 export const salvageEquipment = (equipmentId: number, quantity = 1) =>
   authRequest<SalvageResult>('/equipments/salvage', { method: 'POST', body: JSON.stringify({ equipmentId, quantity }) });
