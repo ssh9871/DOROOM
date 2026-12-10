@@ -2,11 +2,11 @@
 // 칸 목록 = 펫 뽑기에 나오는 펫(시연용 4종) + 그 밖에 내가 가진 펫. 가진 펫은 컬러, 없는 펫은 흐리게.
 // [장비] 탭: 대표 펫의 장비 칸(등급만큼 열림: 노말 1 · 레어 2 · 레전드 3) + 장비 도감. 칸 종류는 자유,
 //            한 펫에 같은 종류는 하나만, 끼우면 가방에서 1개 빠지고 빼면 돌아온다 (서버 규칙과 같음).
-import type { Equipment, GachaPool, Grade, Pet, PetDetail, PetGear, PetSkin, PetSpecies } from '../../../shared/types';
+import type { Equipment, ExpTransferPreview, GachaPool, Grade, Pet, PetDetail, PetGear, PetSkin, PetSpecies } from '../../../shared/types';
 import { skinEffectOf } from '../room/petSkinEffect';
 import { getGachaPools, getInventory } from '../api/shop';
 import { peekDemoPick, setDemoPick } from '../pets/demoPick';
-import { equipToPet, getMyPets, getPetDetail, getPetGear, salvageEquipment, setRepresentativePet, unequipFromPet } from '../api/pets';
+import { equipToPet, getMyPets, getPetDetail, getPetGear, previewExpTransfer, salvageEquipment, setRepresentativePet, transferPetExp, unequipFromPet } from '../api/pets';
 import { getSkins, setPetSkin } from '../api/skins';
 import { PLAYER } from '../game/config';
 import { targetPetGearSlot } from './petGear';
@@ -29,6 +29,8 @@ const gearImage = (eq: Equipment, alt = '') => eq.imageUrl
 const hasBatchim = (word: string) => { const c = word.charCodeAt(word.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0; };
 const withWa = (word: string) => word + (hasBatchim(word) ? '과' : '와');
 const withEul = (word: string) => word + (hasBatchim(word) ? '을' : '를');
+const withEun = (word: string) => word + (hasBatchim(word) ? '은' : '는');
+const withI = (word: string) => word + (hasBatchim(word) ? '이' : '가');
 const gradeTag = (grade: Grade) => `<span class="pet-grade grade-${grade.toLowerCase()}">${gradeLabel[grade]}</span>`;
 
 type Slot = { species: PetSpecies; pet?: Pet; drawable: boolean };
@@ -81,6 +83,11 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   let message = '';
   let skins: PetSkin[] = [];   // 스킨 목록 (P창에서 장착하기·해제하기)
   let failed = false;
+  // 경험치 전승 (펫 탭): 받을 펫 · 서버 미리 보기 · 한 번 더 눌러야 실제로 전승
+  let xferTo: number | null = null;
+  let xferPreview: ExpTransferPreview | null = null;
+  let xferAsk = false;
+  const resetXfer = () => { xferTo = null; xferPreview = null; xferAsk = false; };
 
   // ── 펫 탭 ───────────────────────────────────────────────
   const detail = (slot: Slot | undefined) => {
@@ -96,7 +103,7 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
         <dl class="pet-stats"><div><dt>능력</dt><dd>${escapeHtml(species.ability.name)}</dd></div></dl>
       </section>`;
     }
-    const exp = pet.expToNext === 0 ? '최대 레벨' : `경험치 ${pet.exp}/${pet.expToNext}`;
+    const exp = pet.expToNext === 0 ? '최대 레벨' : `경험치 ${pet.exp.toLocaleString()}/${pet.expToNext.toLocaleString()}`;
     return `<section class="pet-detail" aria-labelledby="pet-name">
         <div class="pet-preview">${petImage(species, `${name} 미리보기`, pet)}</div>
         <h3 id="pet-name">${escapeHtml(name)} ${grade}</h3>
@@ -105,14 +112,50 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
           <div><dt>배고픔</dt><dd>${pet.hunger}/100</dd></div>
           <div><dt>능력</dt><dd>${escapeHtml(species.ability.name)}</dd></div>
         </dl>
-        <p class="pet-progress">Lv. ${pet.level} · ${exp}</p>
+        <p class="pet-progress">Lv. ${pet.level}${pet.maxLevel ? `/${pet.maxLevel}` : ''} · ${exp}</p>
         ${petGearRow(pet)}
         ${petSkinRow(pet)}
+        ${xferBox(pet)}
         <button class="pet-equip-button${pet.isRepresentative ? ' equipped' : ''}" data-equip="${pet.userPetId}" ${busy ? 'disabled' : ''}>
           ${busy ? '바꾸는 중' : pet.isRepresentative ? '해제' : '장착'}</button>
         <p class="pet-window-message" role="status">${escapeHtml(message)}</p>
       </section>`;
   };
+
+  /** 펫 탭 상세: 경험치 전승 — 이 펫이 모은 경험치 전부를 같은 등급·윗등급 펫에게. 보낸 펫은 Lv.1 · 0단계로 (무료) */
+  const xferBox = (pet: Pet) => {
+    const name = pet.nickname ?? pet.species.name, total = pet.totalExp ?? 0;
+    const targets = myPets.filter(p => p.userPetId !== pet.userPetId && gradeOrder[p.species.grade] >= gradeOrder[pet.species.grade])
+      .sort((a, b) => gradeOrder[a.species.grade] - gradeOrder[b.species.grade] || b.level - a.level);
+    if (!targets.length || total === 0) {
+      return `<div class="pet-xfer"><p class="pet-xfer-title">경험치 전승</p>
+        <p class="pet-xfer-note">${total === 0 ? '아직 넘길 경험치가 없어요.' : '같은 등급이나 더 높은 등급의 펫이 있어야 전승할 수 있어요.'}</p></div>`;
+    }
+    const to = targets.find(p => p.userPetId === xferTo);
+    const pv = to && xferPreview?.fromUserPetId === pet.userPetId && xferPreview.toUserPetId === to.userPetId ? xferPreview : null;
+    const toName = to ? petName(to) : '';
+    const outcome = !to ? '' : !pv ? '<p class="pet-xfer-note" role="status">계산하고 있어요…</p>'
+      : `<p class="pet-xfer-result">${escapeHtml(toName)} <b>Lv. ${pv.toLevelBefore} → Lv. ${pv.toLevelAfter}</b></p>
+         ${pv.blockedReason ? `<p class="pet-xfer-warn" role="alert">${escapeHtml(pv.blockedReason)}</p>`
+           : pv.expWasted > 0 ? `<p class="pet-xfer-warn" role="alert">${escapeHtml(withI(toName))} 최대 레벨(Lv. ${pv.toMaxLevel})이라 경험치 ${pv.expWasted.toLocaleString()}은 사라져요.</p>` : ''}`;
+    const ready = !!pv && !pv.blockedReason && !busy;
+    return `<div class="pet-xfer"><p class="pet-xfer-title">경험치 전승 <small>${escapeHtml(withI(name))} 모은 경험치 ${total.toLocaleString()}</small></p>
+        <div class="pet-xfer-row">
+          <select aria-label="경험치를 받을 펫" data-xfer-to ${busy ? 'disabled' : ''}><option value="" ${to ? '' : 'selected'}>받을 펫 고르기</option>
+            ${targets.map(p => `<option value="${p.userPetId}" ${p.userPetId === xferTo ? 'selected' : ''}>${gradeLabel[p.species.grade]} · ${escapeHtml(petName(p))} Lv. ${p.level}${p.maxLevel ? `/${p.maxLevel}` : ''}</option>`).join('')}</select>
+          <button class="pet-xfer-button${xferAsk ? ' is-asking' : ''}" data-xfer ${ready ? '' : 'disabled'}>${xferAsk ? '한 번 더 누르면 전승' : '전승'}</button></div>
+        ${outcome}
+        <p class="pet-xfer-note">${xferAsk ? `전승하면 ${escapeHtml(withEun(name))} Lv. 1 · 0단계로 돌아가요.` : `넘긴 뒤 ${escapeHtml(withEun(name))} Lv. 1 · 0단계로 돌아가요.`}</p></div>`;
+  };
+  const loadXferPreview = async (fromId: number, toId: number) => {
+    try {
+      const pv = await previewExpTransfer(fromId, toId);
+      if (xferTo === toId && selectedPet()?.userPetId === fromId) { xferPreview = pv; render(); }
+    } catch (error) {
+      if (xferTo === toId) { message = error instanceof Error ? error.message : '전승 결과를 불러오지 못했어요.'; render(); }
+    }
+  };
+  const selectedPet = () => slots.find(s => s.species.speciesId === selected)?.pet;
 
   /** 펫 탭 상세: 스킨 고르기 (기본 / 산 스킨). 안 샀으면 상점 안내 */
   const petSkinRow = (pet: Pet) => {
@@ -353,9 +396,10 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
   container.addEventListener('click', async event => {
     const target = event.target as HTMLElement;
     const tabBtn = target.closest<HTMLElement>('[data-tab]');
-    if (tabBtn) { tab = tabBtn.dataset.tab as Tab; salvageAsk = null; message = ''; render(); return; }
+    if (tabBtn) { tab = tabBtn.dataset.tab as Tab; salvageAsk = null; resetXfer(); message = ''; render(); return; }
     const card = target.closest<HTMLElement>('[data-species]');
     if (card) {
+      if (selected !== Number(card.dataset.species)) resetXfer();
       selected = Number(card.dataset.species);
       const slot = slots.find(s => s.species.speciesId === selected);
       if (slot && !slot.pet) setDemoPick('PET', slot.species.speciesId, slot.species.name);   // 시연: 아직 없는 펫만 다음 뽑기 결과로 지정 (펫은 중복 없이 뽑힘)
@@ -422,6 +466,22 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
       if (done) { message = done; render(); }
       return;
     }
+    const xferBtn = target.closest<HTMLButtonElement>('[data-xfer]');
+    if (xferBtn) {
+      const from = selectedPet(), to = myPets.find(p => p.userPetId === xferTo);
+      if (!from || !to) return;
+      if (!xferAsk) { xferAsk = true; message = ''; render(); container.querySelector<HTMLButtonElement>('[data-xfer]')?.focus(); return; }
+      resetXfer();
+      let done = '';
+      await act(async () => {
+        const r = await transferPetExp(from.userPetId, to.userPetId);
+        const t = r.transfer;
+        done = `${petName(r.to)}에게 경험치 ${t.expMoved.toLocaleString()}을 넘겼어요. ${petName(r.to)} Lv. ${t.toLevelBefore} → Lv. ${t.toLevelAfter}, ${withEun(petName(r.from))} Lv. 1로 돌아갔어요.`
+          + (t.expWasted > 0 ? ` (최대 레벨이라 경험치 ${t.expWasted.toLocaleString()}은 사라졌어요)` : '');
+      }, '');
+      if (done) { message = done; render(); }
+      return;
+    }
     const skinBtn = target.closest<HTMLButtonElement>('[data-skin-pet]');
     if (skinBtn) {
       if (skinBtn.getAttribute('aria-pressed') === 'true') return;   // 이미 그 모습
@@ -438,6 +498,17 @@ export function createPetWindow(container: HTMLElement, onRepresentativeChange: 
     const turnOn = !slot.pet.isRepresentative;
     const petId = slot.pet.userPetId;
     await act(() => setRepresentativePet(petId, turnOn), turnOn ? '장착했어요. 마이룸에서 따라다녀요.' : '장착을 해제했어요.');
+  });
+
+  container.addEventListener('change', event => {
+    const select = (event.target as HTMLElement).closest<HTMLSelectElement>('[data-xfer-to]');
+    const from = selectedPet();
+    if (!select || !from) return;
+    xferTo = select.value ? Number(select.value) : null;
+    xferPreview = null; xferAsk = false; message = '';
+    render();
+    container.querySelector<HTMLSelectElement>('[data-xfer-to]')?.focus();
+    if (xferTo !== null) void loadXferPreview(from.userPetId, xferTo);
   });
 
   return { refresh };

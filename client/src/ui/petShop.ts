@@ -1,8 +1,8 @@
 import { getShopItems, getInventory, getMe, buyItem, getGachaPools, drawGacha, getGachaHistory, addDemoDraws } from '../api/shop';
 import { peekDemoPick, setDemoPick, takeDemoPick } from '../pets/demoPick';
-import { evolvePet, feedPet, getMyPets, getPetDetail, patPet, usePetPotion } from '../api/pets';
+import { evolvePet, feedPet, getMyPets, getPetDetail, patPet, usePetPotion, previewExpTransfer, transferPetExp } from '../api/pets';
 import { getSkins, buySkin, setPetSkin } from '../api/skins';
-import type { Item, GachaPool, GachaResult, GachaHistoryEntry, Grade, Pet, PetDetail, PetSkin } from '../../../shared/types';
+import type { Item, GachaPool, GachaResult, GachaHistoryEntry, Grade, Pet, PetDetail, PetSkin, ExpTransferPreview } from '../../../shared/types';
 
 // 🟩 상점의 모든 탭은 서버 데이터 사용: 상품·보유 개수·셀·내 펫(성장·상호작용)
 const itemArtFiles: Partial<Record<Item['itemType'], string>> = {
@@ -281,6 +281,10 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
   let buyCount: Record<number, number> = {};   // 돌봄 용품별로 고른 구매 개수 (기본 1개)
   let useCount: Record<string, number> = {};   // 성장·상호작용에서 한 번에 쓸 개수 ('feed-아이템id' · 'potion-아이템id')
   let skins: PetSkin[] | null = null;          // 스킨 목록 (못 불러오면 null)
+  // 경험치 전승 (성장 탭, 지금 펫이 받는 쪽): 줄 펫 · 서버 미리 보기 · 확인 한 번 더 누르기
+  let transferFrom: number | null = null;
+  let transferPreview: ExpTransferPreview | null = null;
+  let transferArmed = false;
   let skinPending: number | null = null;       // 처리 중인 스킨 id
   // 서버에서 불러온 값
   let serverItems: Item[] = [];
@@ -370,6 +374,51 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     return [...myPets].sort((a, b) => Number(b.isRepresentative) - Number(a.isRepresentative)
       || gradeRank[a.species.grade] - gradeRank[b.species.grade] || dexRank(a) - dexRank(b) || a.userPetId - b.userPetId);
   };
+  // 받침에 맞는 조사 (고양이가 · 판다는 …). 한글이 아니면 받침 없는 쪽
+  const josa = (name: string, withFinal: string, without: string) => {
+    const code = name.charCodeAt(name.length - 1) - 0xAC00;
+    return escapeHtml(name) + (code >= 0 && code <= 11171 && code % 28 ? withFinal : without);
+  };
+  const rawName = (pet: Pet) => pet.nickname ?? pet.species.name;
+  // 경험치 전승 (받는 쪽): 고른 펫이 모은 경험치 전부 → 지금 이 펫. 같은 등급·아래 등급 펫에게서만 받을 수 있고, 보낸 펫은 Lv.1 · 0단계로
+  const transferView = (pet: Pet) => {
+    const sources = sortedPets().filter(p => p.userPetId !== pet.userPetId && gradeRank[p.species.grade] >= gradeRank[pet.species.grade]
+      && (p.totalExp ?? 0) > 0);
+    const from = sources.find(p => p.userPetId === transferFrom);
+    const pv = from && transferPreview && transferPreview.fromUserPetId === from.userPetId && transferPreview.toUserPetId === pet.userPetId ? transferPreview : null;
+    const ready = !!pv && !pv.blockedReason && !busy;
+    const option = (p: Pet) => `<option value="${p.userPetId}" ${p.userPetId === transferFrom ? 'selected' : ''}>${gradeInfo[p.species.grade].label} · ${petName(p)} Lv. ${p.level}${p.maxLevel ? `/${p.maxLevel}` : ''} · 경험치 ${(p.totalExp ?? 0).toLocaleString()}</option>`;
+    const full = pet.expToNext === 0;
+    const outcome = !from ? '<p class="transfer-hint">경험치를 줄 펫을 골라 주세요.</p>'
+      : !pv ? '<p class="transfer-hint" role="status">계산하고 있어요…</p>'
+      : `<dl class="transfer-outcome">
+          <div><dt>받는 경험치</dt><dd>${pv.expMoved.toLocaleString()}</dd></div>
+          <div><dt>${petName(pet)}</dt><dd>Lv. ${pv.toLevelBefore} → Lv. ${pv.toLevelAfter}</dd></div>
+        </dl>
+        ${pv.blockedReason ? `<p class="transfer-warn" role="alert">${escapeHtml(pv.blockedReason)}</p>`
+          : pv.expWasted > 0 ? `<p class="transfer-warn" role="alert">${josa(rawName(pet), '이', '가')} 최대 레벨(Lv. ${pv.toMaxLevel})에 닿아서 경험치 ${pv.expWasted.toLocaleString()}은 사라져요.</p>` : ''}`;
+    return `<section class="care-transfer" aria-labelledby="transfer-title">
+        <div class="transfer-head"><h4 id="transfer-title">경험치 전승 받기</h4>
+          <p>다른 펫이 모은 경험치를 ${josa(rawName(pet), '이', '가')} 전부 받아요. 경험치를 준 펫은 Lv. 1 · 0단계로 돌아가요.</p></div>
+        ${full ? '<p class="transfer-hint">이미 최대 레벨이라 더 받을 수 없어요.</p>'
+          : !sources.length ? '<p class="transfer-hint">경험치를 줄 수 있는 펫이 없어요. 같은 등급이나 더 낮은 등급 펫 중 경험치가 있는 펫이 필요해요.</p>'
+          : `<label class="transfer-pick"><span>줄 펫</span><select data-transfer-from ${busy ? 'disabled' : ''}>
+               <option value="" ${transferFrom === null ? 'selected' : ''}>펫 고르기</option>${sources.map(option).join('')}</select></label>
+             ${outcome}
+             <button class="transfer-button${transferArmed ? ' is-armed' : ''}" data-transfer ${ready ? '' : 'disabled'}>${
+               transferArmed && from ? `한 번 더 누르면 ${josa(rawName(from), '은', '는')} Lv. 1로 돌아가요` : '전승 받기'}</button>`}
+      </section>`;
+  };
+  const loadTransferPreview = async () => {
+    const to = careId, from = transferFrom;
+    if (from === null || to === null) return;
+    try {
+      const pv = await previewExpTransfer(from, to);
+      if (careId === to && transferFrom === from) { transferPreview = pv; if (activeTab === 3) refresh(); }
+    } catch (error) {
+      if (careId === to && transferFrom === from) { result.textContent = error instanceof Error ? error.message : '전승 결과를 불러오지 못했어요.'; }
+    }
+  };
   const careView = (mode: 'grow' | 'play') => {
     if (!myPets.length) return `<div class="shop-coming"><p class="care-eyebrow">내 펫</p><h3>아직 함께하는 펫이 없어요</h3><p>뽑기에서 첫 펫을 만나보세요.</p><button data-goto="0">뽑기로 가기</button></div>`;
     const pet = myPets.find(p => p.userPetId === careId) ?? sortedPets()[0]!;
@@ -377,7 +426,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
         ${petPic(p)}<span><strong>${petName(p)}</strong><small>Lv. ${p.level}${p.isRepresentative ? ' · 장착중' : ''}</small></span></button>`).join('')}</aside>`;
     const head = `<header class="care-head"><div class="care-portrait">${petPic(pet)}</div><div>
         <p class="care-eyebrow ${gradeInfo[pet.species.grade].className}">${gradeInfo[pet.species.grade].label} · ${pet.evolutionStage}단계</p>
-        <h3>${petName(pet)}</h3><p class="care-sub">Lv. ${pet.level}${pet.expToNext === 0 ? ' · 최대 레벨' : ''}</p></div></header>`;
+        <h3>${petName(pet)}</h3><p class="care-sub">Lv. ${pet.level}${pet.maxLevel ? ` / ${pet.maxLevel}` : ''}${pet.expToNext === 0 ? ' · 최대 레벨' : ''}</p></div></header>`;
     let body: string;
     if (mode === 'grow') {
       const potion = itemsOf(['EXP_POTION'])[0];
@@ -396,7 +445,8 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
             <p>${evo ? `Lv. ${evo.requiredLevel} 이상 · <span class="cell-icon" aria-hidden="true">⬡</span> ${evo.cellCost.toLocaleString()}` : evoNote}</p></div>
             <button data-evolve ${busy || !evoReady ? 'disabled' : ''}>성장하기</button></article>
         </div>
-        <p class="care-note">${evo ? `${evoNote} ` : ''}미니게임에서 적을 정화하고 귀환하거나 클리어해도 경험치를 받아요.</p>`;
+        <p class="care-note">${evo ? `${evoNote} ` : ''}미니게임에서 적을 정화하고 귀환하거나 클리어해도 경험치를 받아요.</p>
+        ${transferView(pet)}`;
     } else {
       const treats = itemsOf(['FOOD', 'SNACK', 'TOY']);
       body = `${meter('배고픔', pet.hunger, 100, 'tone-hunger')}${meter('호감도', pet.affection, 100, 'tone-affection')}
@@ -433,7 +483,8 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       }
     } catch { /* 성장 조건만 못 불러옴 */ }
   };
-  const selectCare = (id: number) => { careId = id; careDetail = null; useCount = {}; result.textContent = ''; refresh(); void loadCareDetail(); };
+  const resetTransfer = () => { transferFrom = null; transferPreview = null; transferArmed = false; };
+  const selectCare = (id: number) => { careId = id; careDetail = null; useCount = {}; resetTransfer(); result.textContent = ''; refresh(); void loadCareDetail(); };
   const changeUse = (button: HTMLButtonElement) => {
     if (busy) return;
     const inc = !!button.dataset.useInc, key = (button.dataset.useInc ?? button.dataset.useDec)!, max = Number(button.dataset.useMax) || 1;
@@ -453,6 +504,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       owned = Object.fromEntries(inventory.items.map(entry => [entry.item.itemId, entry.quantity]));
       balance = me.cellBalance;
       careDetail = null; void loadCareDetail();
+      transferPreview = null; transferArmed = false; void loadTransferPreview();   // 경험치가 바뀌었으니 전승 결과도 다시
       result.textContent = message;
       onChange();
     } catch (error) {
@@ -617,7 +669,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     onChange();
     panel.querySelector<HTMLButtonElement>('#gacha-draw')?.focus();
   };
-  const selectTab = (index: number) => { activeTab = index; result.textContent = ''; delete result.dataset.state; if (phase === 'done') { phase = 'idle'; newKey = null; } refresh(); panel.scrollTop = 0; };
+  const selectTab = (index: number) => { activeTab = index; transferArmed = false; result.textContent = ''; delete result.dataset.state; if (phase === 'done') { phase = 'idle'; newKey = null; } refresh(); panel.scrollTop = 0; };
   tabList.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (button) selectTab(Number(button.dataset.tab));
@@ -627,6 +679,15 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
     event.preventDefault();
     selectTab(event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (activeTab + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
     tabList.querySelector<HTMLButtonElement>(`#shop-tab-${activeTab}`)!.focus();
+  });
+  panel.addEventListener('change', event => {
+    const select = (event.target as HTMLElement).closest<HTMLSelectElement>('[data-transfer-from]');
+    if (!select) return;
+    transferFrom = select.value ? Number(select.value) : null;
+    transferPreview = null; transferArmed = false; result.textContent = '';
+    refresh();
+    panel.querySelector<HTMLSelectElement>('[data-transfer-from]')?.focus();
+    void loadTransferPreview();
   });
   panel.addEventListener('click', event => {
     if (skipReveal && (event.target as HTMLElement).closest('[data-skip]')) { skipReveal(); return; }   // 연출 건너뛰기
@@ -658,6 +719,20 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
         const done = Math.max(1, had - left);
         return { pet, message: `경험치 포션을 ${times > 1 ? `${done}개 ` : ''}썼어요. 지금 Lv. ${pet.level}이에요.${done < times ? ` (최대 레벨이 되어 ${done}개만 썼어요)` : ''}` };
       }, '[data-potion]'); return;
+    }
+    if (button.hasAttribute('data-transfer')) {
+      if (!transferArmed) { transferArmed = true; refresh(); panel.querySelector<HTMLButtonElement>('[data-transfer]')?.focus(); return; }
+      const fromId = transferFrom!;
+      transferArmed = false;
+      void careAct(async () => {
+        const r = await transferPetExp(fromId, careId!);
+        myPets = myPets.map(p => p.userPetId === r.from.userPetId ? r.from : p);
+        resetTransfer();
+        const t = r.transfer;
+        const has = (n: string) => { const c = n.charCodeAt(n.length - 1) - 0xAC00; return c >= 0 && c <= 11171 && c % 28 !== 0; };
+        const from = named(r.from);
+        return { pet: r.to, message: `${from}에게서 경험치 ${t.expMoved.toLocaleString()}을 받았어요. ${named(r.to)} Lv. ${t.toLevelBefore} → Lv. ${t.toLevelAfter}, ${from}${has(from) ? '은' : '는'} Lv. 1로 돌아갔어요.${t.expWasted > 0 ? ` (최대 레벨이라 경험치 ${t.expWasted.toLocaleString()}은 사라졌어요)` : ''}` };
+      }, '[data-transfer-from]'); return;
     }
     if (button.hasAttribute('data-evolve')) { void careAct(async () => { const pet = await evolvePet(careId!); return { pet, message: `${named(pet)}이(가) ${pet.evolutionStage}단계로 성장했어요!` }; }, '[data-evolve]'); return; }
     if (button.dataset.qtyDec || button.dataset.qtyInc) { changeCount(button); return; }

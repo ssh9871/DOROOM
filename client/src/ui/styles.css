@@ -2363,6 +2363,21 @@ body.leaderboard-open { overflow: hidden; }
 .gear-salvage-button:hover:not(:disabled) { filter:brightness(1.2) }
 .gear-salvage-button.is-asking { border-color:#e0a21b; background:#5a3f0a; color:#fff3cf }
 .gear-salvage-button:disabled { opacity:.45; cursor:not-allowed }
+/* P창 펫 탭: 경험치 전승 (창규, 12/10) */
+.pet-xfer { flex-shrink:0; margin:-6px 0 16px; padding:10px 12px; border:1px solid #2c4740; border-radius:12px; background:#15201d }
+.pet-xfer-title { margin:0 0 8px; color:#cfe9df; font-size:13px; font-weight:700 }
+.pet-xfer-title small { margin-left:6px; color:#8fa9a0; font-weight:400 }
+.pet-xfer-row { display:flex; gap:8px; min-width:0 }
+.pet-xfer-row select { flex:1; min-width:0; min-height:40px; padding:6px 8px; border:1px solid #35574e; border-radius:10px; background:#1b2a26; color:#e7f4ef; font:inherit; font-size:13px }
+.pet-xfer-row select:focus-visible, .pet-xfer-button:focus-visible { outline:2px solid #8fd6b4; outline-offset:2px }
+.pet-xfer-button { flex-shrink:0; min-height:40px; padding:6px 14px; border:1px solid #3f7a66; border-radius:10px; background:#1f4a3d; color:#e7f4ef; font-size:13px; font-weight:700; cursor:pointer }
+.pet-xfer-button:hover:not(:disabled) { filter:brightness(1.2) }
+.pet-xfer-button.is-asking { border-color:#e0a21b; background:#5a3f0a; color:#fff3cf }
+.pet-xfer-button:disabled { opacity:.45; cursor:not-allowed }
+.pet-xfer-result { margin:8px 0 0; color:#cfe9df; font-size:13px }
+.pet-xfer-result b { color:#fff; font-variant-numeric:tabular-nums }
+.pet-xfer-warn { margin:6px 0 0; color:#f0b36a; font-size:12px; font-weight:600; line-height:1.5 }
+.pet-xfer-note { margin:6px 0 0; color:#8fa9a0; font-size:12px; line-height:1.5 }
 .pet-gear-row { display:flex; align-items:center; gap:8px; margin:-6px 0 16px }
 .pet-gear-row span { color:#929fa4; font-size:12px; margin-right:2px }
 .pet-gear-mini { display:grid; place-items:center; width:40px; height:40px; border:1px dashed #3a4647; border-radius:10px; background:#161a1a; font-style:normal; font-size:14px }
@@ -2655,6 +2670,22 @@ body.leaderboard-open { overflow: hidden; }
 .pet-shop-dialog #shop-panel .care-action .care-qty button { padding:0; font-size:17px }
 .pet-shop-dialog #shop-panel .care-action:has(.care-qty) > button { min-width:96px }   /* 버튼 폭을 맞춰 −/＋ 칸이 한 줄로 정렬되게 */
 .care-note { margin:0; color:var(--s-ink-3); font-size:12px; line-height:1.6 }
+/* 성장 탭: 경험치 전승 (창규, 12/10) */
+.care-transfer { display:grid; gap:10px; padding:12px 14px 14px; border:1px solid var(--s-line); border-radius:12px; background:var(--s-bg) }
+.transfer-head h4 { margin:0; font-size:13.5px }
+.transfer-head p { margin:3px 0 0; color:var(--s-ink-2); font-size:12px; line-height:1.55; word-break:keep-all }
+.transfer-head b { color:var(--s-ink); font-variant-numeric:tabular-nums }
+.transfer-pick { display:flex; align-items:center; gap:10px; font-size:12.5px; font-weight:700; color:var(--s-ink-2) }
+.transfer-pick select { flex:1; min-width:0; min-height:38px; padding:6px 10px; border:1px solid var(--s-line-strong); border-radius:9px; background:var(--s-surface); color:var(--s-ink); font:inherit; font-weight:600 }
+.transfer-pick select:focus-visible { outline:2px solid var(--s-accent); outline-offset:2px }
+.transfer-outcome { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 }
+.transfer-outcome div { padding:8px 10px; border-radius:9px; background:var(--s-surface); box-shadow:inset 0 0 0 1px var(--s-line) }
+.transfer-outcome dt { color:var(--s-ink-3); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.transfer-outcome dd { margin:2px 0 0; color:var(--s-ink); font-size:14px; font-weight:700; font-variant-numeric:tabular-nums }
+.transfer-hint { margin:0; color:var(--s-ink-3); font-size:12px }
+.transfer-warn { margin:0; color:var(--s-warn); font-size:12px; font-weight:600; line-height:1.5 }
+.pet-shop-dialog #shop-panel button.transfer-button { min-height:40px; padding:8px 14px; font-size:13px }
+.pet-shop-dialog #shop-panel button.transfer-button.is-armed:not(:disabled) { background:var(--s-warn) }
 .pet-shop-dialog .shop-coming .care-portrait { width:120px; height:120px; border-radius:20px; overflow:visible }
 .pet-shop-dialog .shop-coming .care-portrait img { transform:none }
 @media (max-width:720px) {
