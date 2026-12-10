@@ -19,8 +19,26 @@ const EVOLUTION_MULTIPLIER = { 0: 1.0, 1: 1.2, 2: 1.45, 3: 1.7 }; // 성장 단�
 /** 오늘(한국 시간) 00시 — 쓰다듬기 하루 1번 판정용 */
 export const TODAY_START_KST = `(date_trunc('day', now() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')`;
 
-/** 레벨업에 필요한 경험치 = 현재 레벨 × 등급 기본값 [가정] */
+/** 레벨업에 필요한 경험치 = 현재 레벨 × 기본값 (127 부터 모든 등급 100 → Lv.n→n+1 에 n×100) */
 export const expToNextLevel = (level, baseExpPerLevel) => level * baseExpPerLevel;
+
+/** Lv.1·경험치 0부터 지금까지 모은 경험치 총량 = base × (1 + 2 + … + (level−1)) + exp */
+export const totalExpOf = (level, exp, baseExpPerLevel) => baseExpPerLevel * (level - 1) * level / 2 + exp;
+
+/**
+ * 경험치를 더했을 때 결과 (DB는 안 바꿈). 만렙이 되면 남는 경험치는 wasted 로 버려진다.
+ * @returns { level, exp, wasted }
+ */
+export function simulateAddExp(level, exp, add, maxLevel, base) {
+  if (level >= maxLevel) return { level, exp: 0, wasted: add };
+  let cur = exp + add;
+  while (level < maxLevel && cur >= expToNextLevel(level, base)) {
+    cur -= expToNextLevel(level, base);
+    level += 1;
+  }
+  if (level >= maxLevel) return { level, exp: 0, wasted: cur };
+  return { level, exp: cur, wasted: 0 };
+}
 
 /**
  * 경험치 추가 + 레벨업 계산. 최대 레벨에서는 경험치가 쌓이지 않는다.
@@ -37,19 +55,13 @@ export async function addPetExp(client, userPetId, exp) {
       WHERE p.user_pet_id = $1 FOR UPDATE`, [userPetId]);
   if (!rows.length) throw new AppError('NOT_FOUND', '펫 없음');
 
-  let { level, exp: cur } = rows[0];
   const { max_level: maxLevel, base_exp_per_level: base } = rows[0];
-  const before = level;
+  const before = rows[0].level;
 
-  if (level >= maxLevel) {
-    return { level, exp: 0, expToNext: 0, leveledUp: false };
+  if (before >= maxLevel) {
+    return { level: before, exp: 0, expToNext: 0, leveledUp: false };
   }
-  cur += exp;
-  while (level < maxLevel && cur >= expToNextLevel(level, base)) {
-    cur -= expToNextLevel(level, base);
-    level += 1;
-  }
-  if (level >= maxLevel) cur = 0;
+  const { level, exp: cur } = simulateAddExp(before, rows[0].exp, exp, maxLevel, base);
 
   await client.query('UPDATE user_pet SET level = $2, exp = $3 WHERE user_pet_id = $1', [userPetId, level, cur]);
   return {
@@ -67,12 +79,10 @@ export async function addPetExp(client, userPetId, exp) {
 export async function getPetCombatStats(db, userId, userPetId) {
   const { rows } = await db.query(
     `SELECT p.level, p.evolution_stage, s.grade,
-            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec,
-            COALESCE(e.grants_revive, false) AS grants_revive
+            a.ability_id, a.code AS ability_code, a.name AS ability_name, a.effect_value, a.cooldown_sec
        FROM user_pet p
        JOIN pet_species s ON s.species_id = p.species_id
        JOIN ability a ON a.ability_id = s.innate_ability_id
-       LEFT JOIN pet_evolution_rule e ON e.grade = s.grade AND e.evolution_stage = p.evolution_stage
       WHERE p.user_pet_id = $1 AND p.user_id = $2`, [userPetId, userId]);
   if (!rows.length) throw new AppError('NOT_FOUND', '펫 없음');
   const pet = rows[0];
@@ -108,7 +118,6 @@ export async function getPetCombatStats(db, userId, userPetId) {
       abilityId: pet.ability_id, code: pet.ability_code, name: pet.ability_name,
       effectValue: Number(pet.effect_value), cooldownSec: pet.cooldown_sec,
     },
-    canRevive: pet.grants_revive,
   };
 }
 
@@ -163,8 +172,9 @@ export function toPetDto(r, sortieMinHunger) {
                  effectValue: Number(r.effect_value), cooldownSec: r.cooldown_sec },
     },
     nickname: r.nickname,
-    level: r.level, exp: r.exp,
+    level: r.level, exp: r.exp, maxLevel: r.max_level,
     expToNext: r.level >= r.max_level ? 0 : expToNextLevel(r.level, r.base_exp_per_level),
+    totalExp: totalExpOf(r.level, r.exp, r.base_exp_per_level),   // Lv.1부터 모은 경험치 (전승하면 이만큼 넘어감)
     evolutionStage: r.evolution_stage,
     hunger: r.hunger, affection: r.affection,
     isRepresentative: r.is_representative,

@@ -247,7 +247,7 @@ export async function finishGame(client, userId, runId, body) {
 
   // 입력 검증
   const survivalMs = Number(body.survivalMs), killCount = Number(body.killCount), reachedWave = Number(body.reachedWave ?? 0);
-  const cleared = body.cleared === true, reviveUsed = body.reviveUsed === true;
+  const cleared = body.cleared === true;   // reviveUsed 는 부활 삭제(127)로 무시
   if (![survivalMs, killCount, reachedWave].every(Number.isInteger) || survivalMs < 0 || killCount < 0 || reachedWave < 0)
     throw new AppError('VALIDATION', 'survivalMs, killCount, reachedWave 는 0 이상 정수');
   const elapsedMs = Date.now() - new Date(run.started_at).getTime();
@@ -293,10 +293,10 @@ export async function finishGame(client, userId, runId, body) {
   const weekStart = await kstWeekStart(client, endedAt);
   await client.query(
     `UPDATE game_run SET status = 'FINISHED', reached_wave = $2, cleared = $3, survival_ms = $4, kill_count = $5,
-            score = $6, revive_used = $7, reward_cell = $8, exp_gained = $9, week_start = $10, ended_at = $11,
-            score_reward_cell = $12
+            score = $6, reward_cell = $7, exp_gained = $8, week_start = $9, ended_at = $10,
+            score_reward_cell = $11
       WHERE run_id = $1`,
-    [runId, reachedWave, cleared, survivalMs, killCount, score, reviveUsed, rewardCell + firstClearBonus,
+    [runId, reachedWave, cleared, survivalMs, killCount, score, rewardCell + firstClearBonus,
       expGained, weekStart, endedAt, scoreRewardCell]);
 
   const updated = (await client.query('SELECT * FROM game_run WHERE run_id = $1', [runId])).rows[0];
