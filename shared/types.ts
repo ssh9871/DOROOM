@@ -40,6 +40,8 @@ export interface PetSkinLook {
 export interface Pet {
   userPetId: number; species: PetSpecies; nickname: string | null;
   level: number; exp: number; expToNext: number; evolutionStage: number;
+  maxLevel?: number;           // 만렙 (노말 10 · 레어 20 · 레전드 30)
+  totalExp?: number;           // Lv.1부터 모은 경험치 총량 (전승하면 이만큼 넘어감)
   hunger: number; affection: number; isRepresentative: boolean; canSortie: boolean;
   pattedToday?: boolean;       // 오늘 쓰다듬었는지 (쓰다듬기는 펫마다 하루 1번)
   skin?: PetSkinLook | null;   // 끼고 있는 스킨 (null = 기본 모습)
@@ -54,7 +56,7 @@ export interface PetSkin extends PetSkinLook {
 }
 export interface CombatStats {
   attack: number; maxHp: number; moveSpeed: number; bulletSpeed: number;
-  ability: Ability; canRevive: boolean;
+  ability: Ability;
 }
 export interface PetDetail extends Pet {
   equipSlotCount: number;                                         // 해금된 칸 수
@@ -64,7 +66,20 @@ export interface PetDetail extends Pet {
 }
 /** GET /pets/equipments: 내 펫마다 장비 칸 (P창 장비 탭에서 '누가 끼고 있나' 표시용) */
 export interface PetGear { userPetId: number; equipSlotCount: number; equipments: { slotNo: number; equipment: Equipment | null }[]; }
-export interface ExpTransfer { transferId: number; fromLevel: number; toLevelBefore: number; toLevelAfter: number; }
+/** 경험치 전승 기록 (POST /pets/transfer-exp 결과의 transfer) */
+export interface ExpTransfer {
+  transferId: number; fromUserPetId: number; toUserPetId: number;
+  fromLevel: number; toLevelBefore: number; toLevelAfter: number;
+  expMoved: number; expWasted: number;
+}
+/** GET /pets/transfer-exp/preview: 전승하면 어떻게 되는지 (blockedReason 이 있으면 전승 불가) */
+export interface ExpTransferPreview {
+  fromUserPetId: number; toUserPetId: number;
+  expMoved: number; expWasted: number;            // 넘어가는 경험치 / 만렙에 닿아 사라지는 경험치
+  fromLevel: number; toLevelBefore: number; toLevelAfter: number; toExpAfter: number; toMaxLevel: number;
+  blockedReason: string | null;
+}
+export interface ExpTransferResult { from: Pet; to: Pet; transfer: ExpTransfer; }
 
 // ── 아이템·장비·강화 ───────────────────────────────────────────
 export interface Item {
@@ -139,7 +154,8 @@ export interface GameStart {
   replayed?: boolean;   // 같은 startRequestId 재전송 → 결제 없이 기존 출동을 돌려준 것
 }
 export interface GameFinishRequest {
-  survivalMs: number; killCount: number; reachedWave: number; cleared: boolean; reviveUsed: boolean;
+  survivalMs: number; killCount: number; reachedWave: number; cleared: boolean;
+  reviveUsed?: boolean;   // 부활 삭제(127) — 보내도 서버가 무시. 미니게임 코드 호환용으로만 남김
   /** ENDLESS 전용: 보스를 정화한 구역 번호(0부터, 오름차순). 서버가 구역 보너스를 다시 계산·검증 */
   clearedAreas?: number[];
 }
