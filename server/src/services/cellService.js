@@ -8,8 +8,8 @@ import { AppError } from '../utils/errors.js';
  * @param userId
  * @param amount  +면 획득, -면 사용
  * @param reason  cell_transaction.reason CHECK 목록 중 하나
- *                GAME_REWARD, STAGE_FIRST_CLEAR, MAIL_CLAIM, RANK_REWARD, PET_GACHA, EQUIP_GACHA,
- *                DUPLICATE_REFUND, EVOLVE, ITEM_PURCHASE, EQUIP_MERGE, STAT_UPGRADE, ADMIN, SKIN_PURCHASE, EQUIP_SALVAGE
+ *                GAME_REWARD, STAGE_FIRST_CLEAR, MAIL_CLAIM, PET_GACHA, EQUIP_GACHA,
+ *                DUPLICATE_REFUND, EVOLVE, ITEM_PURCHASE, STAT_UPGRADE, ADMIN, SKIN_PURCHASE, EQUIP_SALVAGE (128 정리 후)
  * @param refId   관련 id (run_id, mail_id, gacha_id ...). 보상 중복 방지 인덱스에 쓰임
  * @returns 변동 후 잔액
  */

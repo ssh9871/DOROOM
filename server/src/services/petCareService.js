@@ -95,15 +95,24 @@ export async function usePotion(client, userId, userPetId, itemId, quantity) {
   return getPet(client, userId, userPetId);
 }
 
-/** 진화: 다음 단계 규칙의 요구 레벨·셀 확인 → 셀 차감(EVOLVE) → 단계 +1 → Pet */
+/** 진화(성장): 다음 단계 규칙의 요구 레벨 확인 → 성장석 차감 → 셀 차감(EVOLVE) → 단계 +1 → Pet (129: 성장석도 씀) */
 export async function evolvePet(client, userId, userPetId) {
   const pet = await lockPet(client, userId, userPetId);
   const { rows } = await client.query(
-    'SELECT required_level, evolve_cell_cost FROM pet_evolution_rule WHERE grade = $1 AND evolution_stage = $2',
+    'SELECT required_level, evolve_cell_cost, stone_cost FROM pet_evolution_rule WHERE grade = $1 AND evolution_stage = $2',
     [pet.grade, pet.evolution_stage + 1]);
   if (!rows.length) throw new AppError('VALIDATION', '이미 마지막 단계예요');
-  const { required_level: requiredLevel, evolve_cell_cost: cost } = rows[0];
+  const { required_level: requiredLevel, evolve_cell_cost: cost, stone_cost: stones } = rows[0];
   if (pet.level < requiredLevel) throw new AppError('LEVEL_NOT_ENOUGH', `Lv. ${requiredLevel}부터 성장할 수 있어요`);
+  if (stones > 0) {
+    const stone = await client.query("SELECT item_id FROM item WHERE code = 'EVOLVE_STONE'");
+    try { await useItem(client, userId, stone.rows[0]?.item_id, stones); }
+    catch (error) {
+      if (error instanceof AppError && error.code === 'NOT_ENOUGH_ITEM')
+        throw new AppError('NOT_ENOUGH_ITEM', `성장석이 ${stones}개 필요해요. 펫 상점에서 살 수 있어요`);
+      throw error;
+    }
+  }
   if (cost > 0) await addCell(client, userId, -cost, 'EVOLVE', userPetId);
   await client.query('UPDATE user_pet SET evolution_stage = evolution_stage + 1 WHERE user_pet_id = $1', [userPetId]);
   return getPet(client, userId, userPetId);

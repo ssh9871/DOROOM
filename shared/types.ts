@@ -5,7 +5,7 @@
 
 export type Grade = 'NORMAL' | 'RARE' | 'LEGEND';
 export type ItemType = 'FOOD' | 'SNACK' | 'TOY' | 'EXP_POTION' | 'EVOLVE_STONE' | 'GAME_BUFF';
-export type SlotType = 'HEAD' | 'BODY' | 'ACCESSORY' | 'FEET';   // FEET: 신발 (106)
+export type SlotType = 'HEAD' | 'ACCESSORY' | 'FEET';   // 모자 · 목걸이 · 신발 (BODY 는 128 에서 삭제)
 export type GameMode = 'STAGE' | 'ENDLESS';
 export type PoolType = 'PET' | 'EQUIPMENT';
 
@@ -62,7 +62,7 @@ export interface PetDetail extends Pet {
   equipSlotCount: number;                                         // 해금된 칸 수
   equipments: { slotNo: number; equipment: Equipment | null }[];  // 길이 3
   combatStats: CombatStats;
-  nextEvolution: { requiredLevel: number; cellCost: number } | null;
+  nextEvolution: { requiredLevel: number; cellCost: number; stoneCost: number } | null;   // stoneCost: 성장석 개수 (129)
 }
 /** GET /pets/equipments: 내 펫마다 장비 칸 (P창 장비 탭에서 '누가 끼고 있나' 표시용) */
 export interface PetGear { userPetId: number; equipSlotCount: number; equipments: { slotNo: number; equipment: Equipment | null }[]; }
@@ -91,7 +91,6 @@ export interface UserItem { item: Item; quantity: number; }
 export interface Equipment {
   equipmentId: number; lineCode: string; name: string; slotType: SlotType; grade: Grade;
   statCode: string; statValue: number;
-  nextEquipmentId: number | null; mergeCount: number | null; mergeCellCost: number;
   salvageCell: number;   // 셀로 바꾸면 받는 셀 (노말 10 · 레어 25 · 레전드 60)
   modelUrl: string | null;
   imageUrl?: string;     // 장비 그림 /assets/equipment/equip-{line}-{grade}.svg

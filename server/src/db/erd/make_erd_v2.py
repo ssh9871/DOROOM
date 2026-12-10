@@ -1,19 +1,23 @@
-"""DB 실제 스키마에서 FK를 읽어 Graphviz ERD를 그린다 (명세와 그림이 어긋나지 않게)."""
-import subprocess, sys, json
+"""DB 실제 스키마에서 FK를 읽어 Graphviz ERD를 그린다 (명세와 그림이 어긋나지 않게).
+사용: python make_erd_v2.py <출력폴더>   (마이그레이션까지 적용된 DB 기준)
+접속: PGHOST / PGPORT / PGUSER / PGPASSWORD / PGDATABASE 환경 변수 (기본 /tmp, postgres, doroom2)
+12/11: 스킨·스탯 코드·등급 확률 테이블 추가, 출력 파일 이름을 ERD_v2_1_overview / ERD_v2_2_detail 로"""
+import os, subprocess, sys, json
 
 OUT = sys.argv[1]
+DB = ["-h", os.environ.get("PGHOST", "/tmp"), "-U", os.environ.get("PGUSER", "postgres"), "-d", os.environ.get("PGDATABASE", "doroom2")]
 
 def q(sql):
-    r = subprocess.run(["psql", "-h", "/tmp", "-U", "postgres", "-d", "doroom2", "-AtF", "\t", "-c", sql],
+    r = subprocess.run(["psql", *DB, "-AtF", "\t", "-c", sql],
                        capture_output=True, text=True, check=True)
     return [l.split("\t") for l in r.stdout.strip().splitlines() if l]
 
-MVP = ["app_user","cell_transaction","user_title","title","reward_mail","pet_grade_rule","pet_evolution_rule","pet_species","ability","user_pet","pet_exp_transfer","item","user_item","pet_interaction_log","equipment","user_equipment","user_pet_equipment","stat_upgrade_rule","user_stat_upgrade","gacha_pool","gacha_pool_entry","gacha_log","stage","game_run","user_stage_clear","game_setting"]
+MVP = ["app_user","cell_transaction","user_title","title","reward_mail","pet_grade_rule","pet_evolution_rule","pet_species","ability","user_pet","pet_exp_transfer","pet_skin","user_pet_skin","item","user_item","pet_interaction_log","equipment","user_equipment","user_pet_equipment","stat_code","stat_upgrade_rule","user_stat_upgrade","gacha_pool","gacha_grade_rate","gacha_pool_entry","gacha_log","stage","game_run","user_stage_clear","game_setting"]
 EXT = []
 
 KO = {"app_user":"회원","cell_transaction":"셀 내역","user_title":"보유 칭호","title":"칭호","reward_mail":"우편 보상",
       "pet_grade_rule":"등급 규칙","pet_evolution_rule":"진화 규칙","pet_species":"펫 종류","ability":"능력","user_pet":"보유 펫",
-      "pet_exp_transfer":"경험치 전승","item":"아이템","user_item":"인벤토리","pet_interaction_log":"돌봄 기록",
+      "pet_exp_transfer":"경험치 전승","pet_skin":"펫 스킨","user_pet_skin":"보유 스킨","stat_code":"능력치 코드","gacha_grade_rate":"등급 확률","item":"아이템","user_item":"인벤토리","pet_interaction_log":"돌봄 기록",
       "equipment":"장비","user_equipment":"보유 장비","user_pet_equipment":"펫 장착","stat_upgrade_rule":"스탯 강화 규칙","user_stat_upgrade":"스탯 강화",
       "gacha_pool":"뽑기 풀","gacha_pool_entry":"뽑기 구성","gacha_log":"뽑기 기록","stage":"스테이지","game_run":"게임 기록",
       "user_stage_clear":"스테이지 클리어","game_setting":"운영 설정"}
@@ -21,15 +25,15 @@ KO = {"app_user":"회원","cell_transaction":"셀 내역","user_title":"보유 �
 # 도메인 색 (기준 데이터는 회색 계열 헤더)
 DOMAIN = {
  "회원·재화·칭호": (["app_user","cell_transaction","reward_mail","title","user_title"], "#2F6690"),
- "펫": (["pet_grade_rule","pet_evolution_rule","pet_species","ability","user_pet","pet_exp_transfer"], "#3A7D44"),
+ "펫": (["pet_grade_rule","pet_evolution_rule","pet_species","ability","user_pet","pet_exp_transfer","pet_skin","user_pet_skin"], "#3A7D44"),
  "돌봄·아이템": (["item","user_item","pet_interaction_log"], "#B5651D"),
- "장비·강화": (["equipment","user_equipment","user_pet_equipment","stat_upgrade_rule","user_stat_upgrade"], "#7B4B94"),
- "뽑기": (["gacha_pool","gacha_pool_entry","gacha_log"], "#C2185B"),
+ "장비·강화": (["equipment","user_equipment","user_pet_equipment","stat_code","stat_upgrade_rule","user_stat_upgrade"], "#7B4B94"),
+ "뽑기": (["gacha_pool","gacha_grade_rate","gacha_pool_entry","gacha_log"], "#C2185B"),
  "게임·랭킹": (["stage","game_run","user_stage_clear"], "#A23B3B"),
  "설정": (["game_setting"], "#666666"),
 }
 COLOR = {t: c for _, (ts, c) in DOMAIN.items() for t in ts}
-MASTER = {"ability","pet_species","pet_grade_rule","pet_evolution_rule","item","equipment","stat_upgrade_rule","gacha_pool","gacha_pool_entry","stage","title","game_setting"}
+MASTER = {"ability","pet_species","pet_grade_rule","pet_evolution_rule","pet_skin","item","equipment","stat_code","stat_upgrade_rule","gacha_pool","gacha_grade_rate","gacha_pool_entry","stage","title","game_setting"}
 
 cols = q("""select c.table_name, c.column_name, c.data_type, c.is_nullable
             from information_schema.columns c where table_schema='public' order by table_name, ordinal_position""")
@@ -105,6 +109,6 @@ def graph(tables, detail, name, rankdir="LR"):
     subprocess.run(["dot", "-Tpng", "-Gdpi=170", path + ".dot", "-o", path + ".png"], check=True)
     subprocess.run(["dot", "-Tsvg", path + ".dot", "-o", path + ".svg"], check=True)
 
-graph([t for t in MVP if t != "game_setting"], False, "ERD_v2_1_발표용_전체관계도")
-graph(MVP, True, "ERD_v2_2_상세")
+graph([t for t in MVP if t != "game_setting"], False, "ERD_v2_1_overview")
+graph(MVP, True, "ERD_v2_2_detail")
 print("done")

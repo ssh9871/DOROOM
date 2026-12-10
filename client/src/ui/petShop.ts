@@ -432,9 +432,15 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
       const potion = itemsOf(['EXP_POTION'])[0];
       const potionQty = potion ? owned[potion.itemId] ?? 0 : 0;
       const evo = careDetail?.userPetId === pet.userPetId ? careDetail.nextEvolution : undefined;
-      const evoReady = !!evo && pet.level >= evo.requiredLevel && (balance ?? 0) >= evo.cellCost;
+      // 성장하기 = 셀 + 성장석 (129)
+      const stoneItem = itemsOf(['EVOLVE_STONE'])[0];
+      const stoneQty = stoneItem ? owned[stoneItem.itemId] ?? 0 : 0;
+      const stoneNeed = evo?.stoneCost ?? 0;
+      const evoReady = !!evo && pet.level >= evo.requiredLevel && (balance ?? 0) >= evo.cellCost && stoneQty >= stoneNeed;
       const evoNote = evo === undefined ? '성장 조건을 불러오고 있어요.' : evo === null ? '마지막 단계까지 성장했어요.'
-        : pet.level < evo.requiredLevel ? `Lv. ${evo.requiredLevel}부터 성장할 수 있어요.` : (balance ?? 0) < evo.cellCost ? '성장에 필요한 셀이 부족해요.' : `${pet.evolutionStage + 1}단계로 성장할 수 있어요.`;
+        : pet.level < evo.requiredLevel ? `Lv. ${evo.requiredLevel}부터 성장할 수 있어요.`
+        : stoneQty < stoneNeed ? `성장석이 ${stoneNeed}개 필요해요. [펫 상점]에서 살 수 있어요.`
+        : (balance ?? 0) < evo.cellCost ? '성장에 필요한 셀이 부족해요.' : `${pet.evolutionStage + 1}단계로 성장할 수 있어요.`;
       body = `${pet.expToNext === 0 ? meter('경험치', 1, 1, 'tone-exp') : meter('경험치', pet.exp, pet.expToNext, 'tone-exp')}
         <div class="care-actions">
           <article class="care-action"><div class="care-action-icon">${itemArt('EXP_POTION')}</div><div><h4>${potion ? escapeHtml(itemName(potion)) : '경험치 포션'}</h4>
@@ -442,7 +448,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
             ${potion ? useStepper(`potion-${potion.itemId}`, itemName(potion), potionQty, busy || !potionQty || pet.expToNext === 0) : ''}
             <button data-potion="${potion?.itemId ?? ''}" ${busy || !potion || !potionQty || pet.expToNext === 0 ? 'disabled' : ''}>${potion && useAmount(`potion-${potion.itemId}`, potionQty) > 1 ? `${useAmount(`potion-${potion.itemId}`, potionQty)}개 사용` : '사용'}</button></article>
           <article class="care-action"><div class="care-action-icon">${itemArt('EVOLVE_STONE')}</div><div><h4>${evo ? `${pet.evolutionStage + 1}단계 성장` : '성장'}</h4>
-            <p>${evo ? `Lv. ${evo.requiredLevel} 이상 · <span class="cell-icon" aria-hidden="true">⬡</span> ${evo.cellCost.toLocaleString()}` : evoNote}</p></div>
+            <p>${evo ? `Lv. ${evo.requiredLevel} 이상 · <span class="cell-icon" aria-hidden="true">⬡</span> ${evo.cellCost.toLocaleString()}${stoneNeed > 0 ? ` · 성장석 ${stoneNeed}개 (보유 ${stoneQty}개)` : ''}` : evoNote}</p></div>
             <button data-evolve ${busy || !evoReady ? 'disabled' : ''}>성장하기</button></article>
         </div>
         <p class="care-note">${evo ? `${evoNote} ` : ''}미니게임에서 적을 정화하고 귀환하거나 클리어해도 경험치를 받아요.</p>
@@ -734,7 +740,7 @@ export function connectPetShop(dialog: HTMLDialogElement, onChange: () => void) 
         return { pet: r.to, message: `${from}에게서 경험치 ${t.expMoved.toLocaleString()}을 받았어요. ${named(r.to)} Lv. ${t.toLevelBefore} → Lv. ${t.toLevelAfter}, ${from}${has(from) ? '은' : '는'} Lv. 1로 돌아갔어요.${t.expWasted > 0 ? ` (최대 레벨이라 경험치 ${t.expWasted.toLocaleString()}은 사라졌어요)` : ''}` };
       }, '[data-transfer-from]'); return;
     }
-    if (button.hasAttribute('data-evolve')) { void careAct(async () => { const pet = await evolvePet(careId!); return { pet, message: `${named(pet)}이(가) ${pet.evolutionStage}단계로 성장했어요!` }; }, '[data-evolve]'); return; }
+    if (button.hasAttribute('data-evolve')) { void careAct(async () => { const pet = await evolvePet(careId!); const n = named(pet), c = n.charCodeAt(n.length - 1) - 0xAC00; return { pet, message: `${n}${c >= 0 && c <= 11171 && c % 28 ? '이' : '가'} ${pet.evolutionStage}단계로 성장했어요!` }; }, '[data-evolve]'); return; }
     if (button.dataset.qtyDec || button.dataset.qtyInc) { changeCount(button); return; }
     if (button.dataset.useDec || button.dataset.useInc) { changeUse(button); return; }
     if (button.dataset.buy) { void purchase(button); return; }

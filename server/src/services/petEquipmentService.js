@@ -14,7 +14,7 @@ const SLOT_NUMBERS = [1, 2, 3];
 export async function getPetDetail(db, userId, userPetId) {
   const pet = await getPet(db, userId, userPetId);           // 내 펫이 아니면 NOT_FOUND
   const rule = await db.query(
-    `SELECT g.equip_slot_count, nx.required_level, nx.evolve_cell_cost
+    `SELECT g.equip_slot_count, nx.required_level, nx.evolve_cell_cost, nx.stone_cost
        FROM user_pet p
        JOIN pet_species s ON s.species_id = p.species_id
        JOIN pet_grade_rule g ON g.grade = s.grade
@@ -31,7 +31,7 @@ export async function getPetDetail(db, userId, userPetId) {
     equipSlotCount: r.equip_slot_count,
     equipments: SLOT_NUMBERS.map(slotNo => ({ slotNo, equipment: bySlot.get(slotNo) ?? null })),
     combatStats: await getPetCombatStats(db, userId, userPetId),
-    nextEvolution: r.required_level == null ? null : { requiredLevel: r.required_level, cellCost: r.evolve_cell_cost },
+    nextEvolution: r.required_level == null ? null : { requiredLevel: r.required_level, cellCost: r.evolve_cell_cost, stoneCost: r.stone_cost },
   };
 }
 

@@ -1,5 +1,7 @@
 # DOROOM DB v2 변경 요약 (v1 → v2)
 
+> ⚠️ 11/13 기준 문서. 그 뒤에 많이 바뀌었음 (만렙·성장·전승·스킨·장비 등) → **지금 구조는 `DB_current.md`**
+
 > 기준: 11/12 팀장님 최종 답변 + 팀 결정. 26개 테이블 + 뷰 1개. `schema_v2.sql` / `seed_and_test_v2.sql`은 PostgreSQL 16에서 전부 실행·검증 완료.
 > 함께 보는 파일: `API_명세서_v1.md`, `erd/ERD_v2_1_발표용_전체관계도.png`, `erd/ERD_v2_2_상세.png`
 

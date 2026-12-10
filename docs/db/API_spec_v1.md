@@ -107,7 +107,7 @@ addEquipment(client, userId, equipmentId, qty)
 | POST /pets/:userPetId/pat | 쓰다듬기 (아이템 없음) | → Pet |
 | POST /pets/:userPetId/use-potion | 경험치 포션 | {itemId, quantity?} → Pet (최대 레벨이 되면 멈추고 남은 포션은 안 씀) |
 | PUT /pets/:userPetId/skin | 산 스킨 입히기·벗기기 | {skinId \| null} → Pet |
-| POST /pets/:userPetId/evolve | 진화 | → Pet |
+| POST /pets/:userPetId/evolve | 성장 (셀 + 성장석) | → Pet |
 | GET /pets/transfer-exp/preview | 경험치 전승 미리 보기 (DB 안 바꿈) | ?fromUserPetId&toUserPetId → ExpTransferPreview (blockedReason 있으면 전승 불가) |
 | POST /pets/transfer-exp | 경험치 전승 | {fromUserPetId, toUserPetId} → {from: Pet, to: Pet, transfer: ExpTransfer} |
 | GET /pet-species | 펫 도감 (등급·능력) | → PetSpecies[] |
@@ -115,7 +115,7 @@ addEquipment(client, userId, equipmentId, qty)
 **서버 처리 메모**
 - feed: user_item −1 → user_pet 배고픔·호감도 갱신 → pet_interaction_log 기록. interaction_type 매핑: FOOD·SNACK → `FEED`, TOY → `PLAY`, 쓰다듬기(pat) → `PET`
 - 레벨업: 필요 경험치 = `현재 레벨 × pet_grade_rule.base_exp_per_level`, 최대 레벨(max_level)에서는 경험치 안 쌓임 [가정]. `expToNext`는 서버가 계산해서 내려줌
-- evolve: pet_evolution_rule에서 요구 레벨·비용 확인 → addCell(−, EVOLVE) → evolution_stage +1
+- evolve: pet_evolution_rule에서 요구 레벨 확인 → 성장석(EVOLVE_STONE) `stone_cost`개 차감 (부족하면 NOT_ENOUGH_ITEM) → addCell(−evolve_cell_cost, EVOLVE) → evolution_stage +1. PetDetail.nextEvolution = {requiredLevel, cellCost, stoneCost} (129)
 - 레벨·경험치 (127, 12/10): 만렙 노말 10 · 레어 20 · 레전드 30. 경험치통은 모든 등급 같음 — Lv.n → n+1 에 `n × 100`. Pet 에 `maxLevel`, `totalExp`(Lv.1부터 모은 경험치) 포함
 - 전승 규칙 (127, 12/10): 보낸 펫의 `totalExp` 전부를 받는 펫에게 더함 (경험치통이 같아서 노말 Lv.10 → 레어 Lv.1 = 레어 Lv.10). 같은 등급·윗등급으로만 (아니면 VALIDATION). 받는 펫이 만렙에 닿으면 남는 경험치는 사라짐(`expWasted`). 받는 펫이 이미 만렙이거나 보낼 경험치가 0이면 VALIDATION. 셀 비용 없음(무료). 보낸 펫은 Lv.1 · 경험치 0 · 0단계 (장비·스킨·배고픔·호감도는 그대로). `pet_exp_transfer` 에 기록
 
@@ -143,7 +143,7 @@ addEquipment(client, userId, equipmentId, qty)
 **뽑기 서버 처리 순서 (한 트랜잭션)**
 1. 오늘 뽑은 횟수 확인 (gacha_log) → 초과면 DAILY_LIMIT
 2. 잔액 행 잠금 후 addCell(−, PET_GACHA 또는 EQUIP_GACHA)
-3. gacha_pool_entry weight로 추첨 (천장 도달 시 최고 등급 보장)
+3. gacha_grade_rate 로 등급을 먼저 뽑고, 그 등급 후보 중 같은 확률로 추첨 (gacha_pool_entry.weight 는 128 에서 삭제)
 4. gacha_log 기록
 5. 펫: 이미 있으면 isDuplicate=true + addCell(+, DUPLICATE_REFUND) / 없으면 user_pet 생성
    장비: user_equipment 수량 +1
@@ -174,7 +174,7 @@ addEquipment(client, userId, equipmentId, qty)
 `valueBonus` 는 현재 단계까지의 **누적** 값 (DAMAGE 2단계 = 20 → +20%). 미니게임용은 서버가 합산하지 않고 `GameStart.upgrades` 로 넘기면 게임이 적용.
 
 **서버 처리 메모**
-- 장착: pet_grade_rule.equip_slot_count로 슬롯 해금 검사 → 안 열렸으면 SLOT_LOCKED. slotNo와 slotType은 1=HEAD, 2=BODY, 3=ACCESSORY 고정 [가정]
+- 장착: pet_grade_rule.equip_slot_count로 슬롯 해금 검사 → 안 열렸으면 SLOT_LOCKED. 장비 종류는 모자(HEAD) · 목걸이(ACCESSORY) · 신발(FEET), 칸 종류는 자유 (한 펫에 같은 종류는 하나만)
 - 장착된 장비는 인벤토리 수량에서 빠지지 않음 (수량은 보유, 장착은 참조). 한 장비를 여러 펫에 동시 장착 가능 [가정]
 - ~~merge~~ (12/7 폐지) → salvage: useEquipment(−quantity, 가방에서만 — 펫이 끼고 있는 건 빼야 함) → addCell(+salvage_cell×quantity, EQUIP_SALVAGE, ref=equipment_id). salvage_cell: 노말 10 · 레어 25 · 레전드 60 (마이그레이션 125·126)
 
@@ -295,9 +295,8 @@ interface Item {
 interface UserItem { item: Item; quantity: number; }
 interface Equipment {
   equipmentId: number; lineCode: string; name: string;
-  slotType: "HEAD" | "BODY" | "ACCESSORY"; grade: Grade;
+  slotType: "HEAD" | "ACCESSORY" | "FEET"; grade: Grade;
   statCode: string; statValue: number;
-  nextEquipmentId: number | null; mergeCount: number | null; mergeCellCost: number;   // 합치기용 (12/7 이후 안 씀)
   salvageCell: number;   // 셀로 바꾸면 받는 셀
   modelUrl: string | null;
 }
