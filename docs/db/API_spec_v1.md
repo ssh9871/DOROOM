@@ -108,6 +108,7 @@ addEquipment(client, userId, equipmentId, qty)
 | POST /pets/:userPetId/use-potion | 경험치 포션 | {itemId, quantity?} → Pet (최대 레벨이 되면 멈추고 남은 포션은 안 씀) |
 | PUT /pets/:userPetId/skin | 산 스킨 입히기·벗기기 | {skinId \| null} → Pet |
 | POST /pets/:userPetId/evolve | 진화 | → Pet |
+| GET /pets/transfer-exp/preview | 경험치 전승 미리 보기 (DB 안 바꿈) | ?fromUserPetId&toUserPetId → ExpTransferPreview (blockedReason 있으면 전승 불가) |
 | POST /pets/transfer-exp | 경험치 전승 | {fromUserPetId, toUserPetId} → {from: Pet, to: Pet, transfer: ExpTransfer} |
 | GET /pet-species | 펫 도감 (등급·능력) | → PetSpecies[] |
 
@@ -115,7 +116,8 @@ addEquipment(client, userId, equipmentId, qty)
 - feed: user_item −1 → user_pet 배고픔·호감도 갱신 → pet_interaction_log 기록. interaction_type 매핑: FOOD·SNACK → `FEED`, TOY → `PLAY`, 쓰다듬기(pat) → `PET`
 - 레벨업: 필요 경험치 = `현재 레벨 × pet_grade_rule.base_exp_per_level`, 최대 레벨(max_level)에서는 경험치 안 쌓임 [가정]. `expToNext`는 서버가 계산해서 내려줌
 - evolve: pet_evolution_rule에서 요구 레벨·비용 확인 → addCell(−, EVOLVE) → evolution_stage +1
-- 전승 규칙: `toLevel = max(1, floor(fromLevel × ratio))`, ratio = 같은 등급 1.0 / 상위 등급으로 pet_grade_rule.transfer_ratio / 하위 등급으로는 VALIDATION. 전승 후 from 펫은 Lv.1·경험치 0
+- 레벨·경험치 (127, 12/10): 만렙 노말 10 · 레어 20 · 레전드 30. 경험치통은 모든 등급 같음 — Lv.n → n+1 에 `n × 100`. Pet 에 `maxLevel`, `totalExp`(Lv.1부터 모은 경험치) 포함
+- 전승 규칙 (127, 12/10): 보낸 펫의 `totalExp` 전부를 받는 펫에게 더함 (경험치통이 같아서 노말 Lv.10 → 레어 Lv.1 = 레어 Lv.10). 같은 등급·윗등급으로만 (아니면 VALIDATION). 받는 펫이 만렙에 닿으면 남는 경험치는 사라짐(`expWasted`). 받는 펫이 이미 만렙이거나 보낼 경험치가 0이면 VALIDATION. 셀 비용 없음(무료). 보낸 펫은 Lv.1 · 경험치 0 · 0단계 (장비·스킨·배고픔·호감도는 그대로). `pet_exp_transfer` 에 기록
 
 ---
 
@@ -184,7 +186,7 @@ addEquipment(client, userId, equipmentId, qty)
 | --- | --- | --- |
 | GET /stages | 12개 지점(1-1 ~ 4-3) + 내 해금·클리어 상태 + 무한모드 해금 여부 | → StageList = {stages: Stage[], endlessUnlocked} |
 | POST /game/start | 게임 시작 (출전 검증 → 능력치·강화 반환 → game_run 생성) | {mode: "STAGE" 또는 "ENDLESS", stageNo?, userPetId, buffItemIds?, practice?} → GameStart |
-| POST /game/:runId/finish | 게임 종료 + 보상 (서버가 점수 계산) | {survivalMs, killCount, reachedWave, cleared, reviveUsed} → GameResult |
+| POST /game/:runId/finish | 게임 종료 + 보상 (서버가 점수 계산) | {survivalMs, killCount, reachedWave, cleared} → GameResult (reviveUsed 는 부활 삭제로 무시) |
 | POST /game/:runId/abort | 중도 포기 (보상 없음) | → {runId}. 이미 중단한 출동에도 같은 응답 |
 | GET /game/history | 내 전적 | ?mode=ENDLESS&limit=20&offset=0 → GameRun[] |
 | GET /ranking | 주간 랭킹 | ?weekStart=YYYY-MM-DD&limit=10 → Ranking = {weekStart, myRank, entries} |
@@ -271,9 +273,19 @@ interface PetDetail extends Pet {
 }
 interface CombatStats {
   attack: number; maxHp: number; moveSpeed: number; bulletSpeed: number;
-  ability: Ability; canRevive: boolean;
+  ability: Ability;
 }
-interface ExpTransfer { transferId: number; fromLevel: number; toLevelBefore: number; toLevelAfter: number; }
+interface ExpTransfer {
+  transferId: number; fromUserPetId: number; toUserPetId: number;
+  fromLevel: number; toLevelBefore: number; toLevelAfter: number;
+  expMoved: number; expWasted: number;
+}
+interface ExpTransferPreview {
+  fromUserPetId: number; toUserPetId: number;
+  expMoved: number; expWasted: number;
+  fromLevel: number; toLevelBefore: number; toLevelAfter: number; toExpAfter: number; toMaxLevel: number;
+  blockedReason: string | null;
+}
 
 interface Item {
   itemId: number; code: string; name: string;
@@ -319,7 +331,7 @@ interface GameStart {
   runId: number | null; practice: boolean; mode: "STAGE" | "ENDLESS"; stageNo: number | null; stage: Stage | null;
   pet: Pet; combatStats: CombatStats; upgrades: StatUpgrade[]; appliedBuffs: Item[];
 }
-interface GameFinishRequest { survivalMs: number; killCount: number; reachedWave: number; cleared: boolean; reviveUsed: boolean; }
+interface GameFinishRequest { survivalMs: number; killCount: number; reachedWave: number; cleared: boolean; reviveUsed?: boolean /* 무시 */; }
 interface GameResult {
   runId: number; replayed: boolean; mode: "STAGE" | "ENDLESS"; stageNo: number | null;
   score: number;
