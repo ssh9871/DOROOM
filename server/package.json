@@ -9,6 +9,7 @@
     "start": "node src/index.js",
     "db:init": "node scripts/dbInit.js",
     "dev:demo-pet": "node scripts/demoPet.js",
+    "dev:demo-ranking": "node scripts/demoPet.js --rankings-only",
     "db:reset": "node scripts/dbInit.js --reset",
     "batch:daily": "node src/batch/dailyHunger.js",
     "batch:weekly": "node src/batch/weeklyRanking.js",
