@@ -10,6 +10,7 @@
     "db:init": "node scripts/dbInit.js",
     "dev:demo-pet": "node scripts/demoPet.js",
     "dev:demo-ranking": "node scripts/demoPet.js --rankings-only",
+    "dev:demo-room": "node scripts/demoPetRoom.js",
     "db:reset": "node scripts/dbInit.js --reset",
     "batch:daily": "node src/batch/dailyHunger.js",
     "batch:weekly": "node src/batch/weeklyRanking.js",
