@@ -234,9 +234,9 @@ check('GameStart.upgrades 에 미니게임 강화 포함', g5.ok && g5.data.upgr
 const det = await api('GET', `/pets/${petId}`, null, token);
 check('GET /pets/:id → PetDetail (칸 3개 + combatStats)', det.ok && det.data.equipments?.length === 3 && typeof det.data.combatStats?.maxHp === 'number');
 
-// 스텁 라우트 (진화는 아직 미구현)
-const stub = await api('POST', `/pets/${petId}/evolve`, {}, token);
-check('미구현 라우트 → 501 NOT_IMPLEMENTED', !stub.ok && stub.error.code === 'NOT_IMPLEMENTED');
+// 성장하기: Lv.10 전에는 막힘 (12/14 — 성장 구현 후 옛 '미구현 라우트' 검사를 바꿈)
+const evo = await api('POST', `/pets/${petId}/evolve`, {}, token);
+check('Lv.10 전 성장하기 → LEVEL_NOT_ENOUGH', !evo.ok && evo.error.code === 'LEVEL_NOT_ENOUGH');
 
 const { rows: [sum2] } = await pool.query(
   `SELECT u.cell_balance, COALESCE(SUM(t.amount),0) AS total FROM app_user u

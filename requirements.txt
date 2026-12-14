@@ -1,0 +1,34 @@
+# DOROOM 사용 라이브러리 목록
+#
+# 이 프로젝트의 앱(클라이언트·서버)은 Node.js 프로젝트라 실제 설치는 npm으로 합니다.
+#   client:  cd client && npm install   (client/package.json, package-lock.json)
+#   server:  cd server && npm install   (server/package.json, package-lock.json)
+# 아래 Python 패키지는 펫·스킨 3D 모델(GLB) 생성 도구(client/tools/pet-models)에서만 씁니다.
+#   설치: pip install -r requirements.txt
+# 앱 실행에는 Python이 필요 없습니다 (생성된 GLB·PNG가 client/public/assets 에 이미 들어 있음).
+
+# ── Python: 에셋 생성 도구 (Python 3.11 이상) ───────────────
+numpy>=2.0          # 모델 정점 계산 (build_v2.py, build_skin_glbs.py, trace_gumiho_face.py)
+Pillow>=10.0        # 텍스처 이미지 처리 (build_skin_glbs.py, trace_gumiho_face.py)
+opencv-python>=4.8  # 구미호 스킨 얼굴 윤곽 추출 (trace_gumiho_face.py)
+
+# ── Node.js: 클라이언트 (client/package.json, Node.js 24) ───
+# @babylonjs/core==7.54.3      3D 마이룸·펫 정원 렌더링, 파티클 이펙트
+# @babylonjs/loaders==7.54.3   GLB 모델 로딩
+# typescript==7.0.2            (개발용) 타입 검사
+# vite==8.3.4                  (개발용) 개발 서버·빌드
+
+# ── Node.js: 서버 (server/package.json, Node.js 20 이상) ────
+# express==4.22.3              REST API 서버
+# pg==8.23.1                   PostgreSQL 연결
+# jsonwebtoken==9.0.3          로그인 토큰(JWT)
+# bcryptjs==2.4.3              비밀번호 해시
+# cors==2.8.6                  브라우저 교차 출처 요청 허용
+# dotenv==16.6.1               .env 환경 변수 읽기
+
+# ── 실행 환경 (설치 필요) ─────────────────────────────────
+# Node.js 24 / npm
+# PostgreSQL 16              (server/src/db/docker-compose.yml 로 Docker 실행)
+# Docker, Docker Compose     (DB·웹 컨테이너)
+# nginx                      (웹 컨테이너 안에서 빌드 결과 제공, Dockerfile)
+# Graphviz                   (ERD 그림 생성 make_erd_v2.py, 선택)
